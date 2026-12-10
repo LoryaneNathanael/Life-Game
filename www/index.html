@@ -812,6 +812,15 @@ render();
 
 // ---------- Partie native (Android) ----------
 const CAP=window.Capacitor,P=(CAP&&CAP.Plugins)||{},NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform());
+function hwBack(){
+ const h=document.getElementById('hello');if(h){h.remove();return}
+ if(document.getElementById('modal').classList.contains('open')){if(S.meta.name)closeModal();return}
+ if(navStack.length){act('back');return}
+ if(tab!=='today'){tab='today';window.scrollTo(0,0);render();return}
+ if(cur!==today()){cur=today();render();return}
+ try{P.App&&P.App.minimizeApp()}catch(e){}
+}
+try{P.App&&P.App.addListener('backButton',hwBack)}catch(e){}
 const HC={state:'unknown'}; // unknown | unavailable | denied | ok
 function backupNative(){try{P.Preferences&&P.Preferences.set({key:'lifegame',value:JSON.stringify(S)})}catch(e){}}
 function stepsNative(k){
