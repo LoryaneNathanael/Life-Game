@@ -28,8 +28,8 @@ jobs:
           cp node_modules/@fontsource/nunito/files/nunito-latin-{400,600,700,800}-normal.woff2 www/fonts/
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/lifegame.jks
-            echo "Empreinte clé : $(sha256sum android/app/lifegame.jks | cut -c1-12)"
-            P=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^ *//;s/ *$//')
+            echo "::notice::Secret ${#KEYSTORE_B64} caractères, clé $(stat -c%s android/app/lifegame.jks) octets, empreinte $(sha256sum android/app/lifegame.jks | cut -c1-12)"
+            P=$(printf '%s' "${KEYSTORE_PASSWORD:-android}" | tr -d '\r\n' | sed 's/^ *//;s/ *$//')
             if keytool -list -keystore android/app/lifegame.jks -storepass "$P" >/dev/null 2>&1; then echo "Mot de passe OK"; else echo "::error::Clé $(sha256sum android/app/lifegame.jks | cut -c1-12) : mot de passe refusé (longueur ${#P})"; fi
             echo "KEYSTORE_PASSWORD=$P" >> $GITHUB_ENV
           else
