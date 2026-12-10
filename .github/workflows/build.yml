@@ -27,21 +27,24 @@ jobs:
           cp node_modules/@fontsource/fredoka/files/fredoka-latin-{600,700}-normal.woff2 www/fonts/
           cp node_modules/@fontsource/nunito/files/nunito-latin-{400,600,700,800}-normal.woff2 www/fonts/
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > android/app/lifegame.jks
+            echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > android/app/lifegame.jks
+            echo "Empreinte clé : $(sha256sum android/app/lifegame.jks | cut -c1-12)"
+            P=$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^ *//;s/ *$//')
+            if keytool -list -keystore android/app/lifegame.jks -storepass "$P" >/dev/null 2>&1; then echo "Mot de passe OK"; else echo "::error::Clé $(sha256sum android/app/lifegame.jks | cut -c1-12) : mot de passe refusé (longueur ${#P})"; fi
+            echo "KEYSTORE_PASSWORD=$P" >> $GITHUB_ENV
           else
             echo "::warning::Secret KEYSTORE_B64 absent : clé temporaire (les mises à jour devront désinstaller l'appli)"
             keytool -genkeypair -keystore android/app/lifegame.jks -alias lifegame -keyalg RSA -keysize 2048 -validity 20000 -storepass android -keypass android -dname "CN=Life game"
           fi
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - run: npx cap sync android
       - name: Build
         working-directory: android
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log || { grep -A25 "What went wrong" build.log | head -60 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}' | sed 's/^/::error::/'; echo; grep -E "^e: |error:" build.log | head -20 | sed 's/^/::error::/'; exit 1; }
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - run: cp android/app/build/outputs/apk/release/app-release.apk LifeGame.apk
       - uses: actions/upload-artifact@v4
         with:
