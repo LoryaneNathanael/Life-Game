@@ -42,7 +42,7 @@ button,input,select{font:inherit;color:inherit}
     <div class="lvl">
       <div class="t"><h2 id="lvlName" class="f">Niveau 1</h2><span class="pill" id="petals">🌸 0</span></div>
       <div class="bar"><i id="xpBar" style="width:0%"></i></div>
-      <div class="t small muted"><span id="xpTxt">0 XP</span><span id="streakTop">🔥 0 jour</span></div>
+      <div class="t small muted"><span id="xpTxt">0 XP</span><span id="streakTop" data-act="govitrine" style="cursor:pointer">🔥 0 jour</span></div>
     </div>
   </header>
   <div class="sync muted" id="sync"></div>
@@ -98,6 +98,22 @@ button,input,select{font:inherit;color:inherit}
 .note{background:var(--plumsoft);border-radius:14px;padding:10px 12px;font-size:13px;margin-top:8px}
 .sess{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--soft);margin-top:6px;font-weight:700}
 .sess button{margin-left:auto;border:0;background:transparent;font-size:16px;color:var(--muted)}
+</style>
+<style>
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.badge{border:1.5px dashed var(--line);border-radius:16px;padding:10px 6px;text-align:center;opacity:.55}
+.badge span{display:block;font-size:28px}
+.badge b{display:block;font-size:12.5px;line-height:1.2;margin-top:3px}
+.badge small{display:block;font-size:11px;color:var(--muted);line-height:1.25;margin-top:2px}
+.badge.on{opacity:1;border:1.5px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.icons{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin-top:4px}
+.icons button{aspect-ratio:1;border:1.5px solid transparent;background:var(--bg);border-radius:10px;font-size:19px;padding:0}
+.icons button.on{border-color:var(--pink);background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips .chip{font-size:12px;padding:6px 10px}
+.card.off{opacity:.6}
+.sel{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px}
+.modal .card{max-height:92vh;overflow:auto}
 </style>
 <main class="wrap" id="view"></main>
 
@@ -195,7 +211,31 @@ const PENALTIES=[
  {id:'pesee',ico:'🙈',label:'Je me suis pesée hors du jour prévu',pts:30},
  {id:'tel',ico:'📱',label:'J\'ai repris mon téléphone une fois au lit',pts:15},
  {id:'grignote',ico:'🍪',label:'J\'ai grignoté',sub:'appuie à chaque fois',pts:10},
+ {id:'crise',ico:'🌧️',label:'Craquage total',pts:0,soft:1},
 ];
+const ICONS=['🧘','⏰','📖','📚','✍️','🧠','🎨','🎵','🧴','💆‍♀️','🛁','💅','🛏️','💤','🧹','🧺','🪴','🍎','🥦','🍵','🥤','☀️','🌳','🚶‍♀️','🚴‍♀️','🏊‍♀️','🤸‍♀️','💊','📞','💌','🐶','👶','💰','📵','🌸','⭐'];
+const DEFAULT_TASKS=[
+ {id:'b_medit',ico:'🧘',label:'Méditation',pts:10,bonus:1,f:{t:'d'}},
+ {id:'b_lever',ico:'⏰',label:'Me lever à l\'heure',pts:10,bonus:1,f:{t:'d'}},
+ {id:'b_lect',ico:'📖',label:'Lecture',pts:10,bonus:1,f:{t:'d'}},
+];
+const tasks=()=>S.meta.tasks||DEFAULT_TASKS;
+function checkItems(){return HABITS.concat(tasks().filter(t=>!t.bonus))}
+function bonusItems(){return tasks().filter(t=>t.bonus)}
+function allItems(){return HABITS.concat(tasks())}
+function findItem(id){return allItems().find(x=>x.id===id)}
+const DEFAULT_REMS=[
+ {id:'r_inoM',t:'07:30',items:['inoM'],on:1},
+ {id:'r_inoS',t:'20:30',items:['inoS'],on:1},
+ {id:'r_pas',t:'21:00',kind:'pas',on:1},
+ {id:'r_soin',t:'22:00',items:['douche','dents','plaque'],on:1,title:'💗 L\'heure de prendre soin de toi'},
+ {id:'r_recap',t:'09:00',kind:'recap',on:1},
+];
+const rems=()=>S.meta.rems||DEFAULT_REMS;
+const REM_TXT={inoM:['🌅 Inositol du matin','Une petite gélule, une case de plus 💊'],inoS:['🌙 Inositol + compléments','C\'est l\'heure de ton inositol et de tes compléments.']};
+function remTitle(r){if(r.kind==='pas')return '👟 As-tu fini tes pas ?';if(r.kind==='recap')return '🏆 Récap de la semaine (dimanche)';
+ if(r.title)return r.title;const its=(r.items||[]).map(findItem).filter(Boolean);
+ if(its.length===1)return (REM_TXT[its[0].id]||[])[0]||its[0].ico+' '+its[0].label;return its.length?'⏰ Petit rappel':'⏰ Nouveau rappel'}
 const LEVELS=['Graine 🌱','Pousse 🌿','Bourgeon 🌷','Fleur 🌸','Jardin 🌺','Guerrière ⚔️','Reine 👑','Phénix 🔥','Légende ✨'];
 const DEFAULT_REWARDS=[
  {id:'r1',name:'Un bain + un masque, téléphone ailleurs 🛁',cost:300},
@@ -226,7 +266,7 @@ const PLAN=[['Lun','off'],['Mar','opt'],['Mer','best'],['Jeu','rest'],['Ven','op
 // ---------- État ----------
 const S={days:{},meta:{}};
 const LS='maquete-v1';
-let cur=key(new Date()),tab='today',weekRef=null,sSel='A',sPlace='maison';
+let prevTab=null,cur=key(new Date()),tab='today',weekRef=null,sSel='A',sPlace='maison';
 const setsDone={};
 try{const raw=localStorage.getItem(LS);if(raw){const o=JSON.parse(raw);S.days=o.days||{};S.meta=o.meta||{};}}catch(e){}
 try{const t=localStorage.getItem(LS+'-ui');if(t){const o=JSON.parse(t);sPlace=o.p||sPlace;}}catch(e){}
@@ -244,12 +284,16 @@ const weighDay=()=>S.meta.weighDay??6;
 const rewards=()=>S.meta.rewards||DEFAULT_REWARDS;
 
 // ---------- Calculs ----------
-function applicable(h,k){return h.days?h.days.includes(dow(k)):true}
+function applicable(x,k){if(x.days)return x.days.includes(dow(k));const f=x.f;if(f&&f.t==='w')return (f.days||[]).includes(dow(k));return true}
+function everyN(x){return x.every2?2:(x.f&&x.f.t==='n'?Math.max(2,x.f.n|0):0)}
+function restDay(x,k){const n=everyN(x);if(!n||(day(k).h||{})[x.id])return false;for(let i=1;i<n;i++)if((day(add(k,-i)).h||{})[x.id])return true;return false}
+function freqTxt(x){const f=x.f||{};if(f.t==='w')return ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'].filter((_,i)=>(f.days||[]).includes(i)).join(' · ')||'aucun jour';if(f.t==='n')return 'tous les '+f.n+' jours';return 'tous les jours'}
 function brosseRest(k){const d=day(k);return !(d.h&&d.h.brosse)&&!!(day(add(k,-1)).h||{}).brosse}
 function dayStats(k){
- const d=day(k),h=d.h||{};let done=0,total=0,pts=0;
- for(const x of HABITS){if(!applicable(x,k))continue;total++;
-  if(h[x.id]){done++;pts+=x.pts}else if(x.every2&&brosseRest(k))done++;}
+ const d=day(k),h=d.h||{};let done=0,total=0,pts=0,bon=0;
+ for(const x of checkItems()){if(!applicable(x,k))continue;total++;
+  if(h[x.id]){done++;pts+=x.pts}else if(restDay(x,k))done++;}
+ for(const x of bonusItems())if(h[x.id]){pts+=x.pts;bon++}
  total++;if((d.steps||0)>=10000){done++;pts+=20}
  const m=d.meals||{};for(const [id] of meals(k)){total++;if(m[id]==='ok'){done++;pts+=5}}
  const wa=d.water||0;total++;pts+=Math.min(wa,8)*2;if(wa>=8){done++;pts+=20}
@@ -258,7 +302,7 @@ function dayStats(k){
  for(const s of d.sessions||[])pts+=s.s==='D'?15:50+(s.p==='salle'?20:0);
  if(d.w)pts+=20;
  const ess=!!(h.dents&&h.douche&&h.inoM);
- return {done,total,pts,perfect,ess,pct:done/total,ok:done/total>=.7||(d.hard&&ess)};
+ return {done,total,pts,perfect,ess,bon,pct:done/total,ok:done/total>=.7||(d.hard&&ess)};
 }
 function weekStats(mon){
  const ks=[...Array(7)].map((_,i)=>add(mon,i));let sess=[],steps=0,ok=0,logged=0,weighed=false,extra=false;
@@ -311,9 +355,9 @@ function edit(k,fn){
  else if(la>lb){confetti(80);toast('🎉 Niveau '+la+' : '+LEVELS[Math.min(la-1,LEVELS.length-1)])}
  else if(gain>0)toast('+'+gain+' XP');
  else if(gain<0)toast(gain+' XP 😬');
- render();
+ render();checkBadges();
 }
-function editMeta(fn){const m=JSON.parse(JSON.stringify(S.meta));fn(m);S.meta=m;markDirty('meta');render()}
+function editMeta(fn){const m=JSON.parse(JSON.stringify(S.meta));fn(m);S.meta=m;markDirty('meta');render();checkBadges()}
 
 let toastT;function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),1800)}
 function confetti(n){const cs=['#e2457f','#7a48b3','#1fa98c','#e9a72a','#ff9ec4'];
@@ -330,7 +374,7 @@ function header(){
  document.getElementById('xpBar').style.width=Math.max(0,(t.xp-t.lo)/(t.hi-t.lo)*100)+'%';
  document.getElementById('xpTxt').textContent=t.xp<0?t.xp+' XP · on remonte, case par case 💪':t.xp+' XP · prochain niveau à '+t.hi;
  document.getElementById('petals').textContent='🌸 '+t.petals;
- document.getElementById('streakTop').textContent='🔥 '+st+(st>1?' jours':' jour');
+ document.getElementById('streakTop').textContent='🔥 '+st+(st>1?' jours':' jour')+' ›';
 }
 function vToday(){
  const k=cur,d=day(k),h=d.h||{},s=dayStats(k),isToday=k===today();
@@ -342,11 +386,16 @@ function vToday(){
  if(per){const n=Math.round((parse(k)-parse(per.s))/864e5)+1;
   html+=`<div class="card" style="border-color:var(--pink)"><div class="sec"><h3 class="f">🩸 Jour ${n} de tes règles</h3>${per.s===k?`<button class="chip" data-act="perundo">Annuler</button>`:''}</div><div class="muted small">Séance en plus interdite. Tes séances prévues restent possibles si tu en as l'énergie, sinon repos.</div>${per.s!==k&&!per.e?`<div class="inrow"><button class="btn alt" data-act="perend" style="width:100%">Mes règles sont finies (dernier jour hier)</button></div>`:''}</div>`;}
  html+=`<div class="card"><div class="sec"><h3 class="f">Ma checklist</h3><span class="muted small">+XP par case</span></div>`;
- for(const x of HABITS){if(!applicable(x,k))continue;
-  const rest=x.every2&&brosseRest(k),on=!!h[x.id];
-  const sub=rest?'Fait hier, repos aujourd\'hui':x.id==='prep'?'pour le '+fmt(add(k,1),{weekday:'long'}):x.sub||'';
-  html+=`<button class="row ${on?'on':''} ${rest?'rest':''} ${d.hard&&x.ess?'ess':''} ${d.hard&&!x.ess?'dim':''}" data-act="hab" data-id="${x.id}"><span class="cb"></span><span class="ico">${x.ico}</span><span class="lb">${x.label}${sub?`<small>${sub}</small>`:''}</span><span class="pts">+${x.pts}</span></button>`;}
- html+=`</div>`;
+ for(const x of checkItems()){if(!applicable(x,k))continue;
+  const rest=restDay(x,k),on=!!h[x.id];
+  const sub=rest?'Fait récemment, repos aujourd\'hui':x.id==='prep'?'pour le '+fmt(add(k,1),{weekday:'long'}):x.sub||(x.f&&x.f.t!=='d'?freqTxt(x):'');
+  html+=`<button class="row ${on?'on':''} ${rest?'rest':''} ${d.hard&&x.ess?'ess':''} ${d.hard&&!x.ess?'dim':''}" data-act="hab" data-id="${x.id}"><span class="cb"></span><span class="ico">${x.ico}</span><span class="lb">${esc(x.label)}${sub?`<small>${esc(sub)}</small>`:''}</span><span class="pts">+${x.pts}</span></button>`;}
+ html+=`<div class="inrow"><button class="chip" data-act="newtask" style="flex:1">＋ Ajouter une tâche</button><button class="chip" data-act="gotasks">✏️ Gérer</button></div></div>`;
+ const bi=bonusItems().filter(x=>applicable(x,k));
+ html+=`<div class="card" style="border-color:color-mix(in srgb,var(--gold) 45%,var(--line))"><div class="sec"><h3 class="f">⭐ Bonus</h3><span class="muted small">en plus, sans pression</span></div>`;
+ for(const x of bi){const on=!!h[x.id];html+=`<button class="row ${on?'on':''}" data-act="hab" data-id="${x.id}"><span class="cb"></span><span class="ico">${x.ico}</span><span class="lb">${esc(x.label)}</span><span class="pts">+${x.pts}</span></button>`}
+ if(!bi.length)html+=`<div class="muted small">Pas de bonus prévu ce jour-là.</div>`;
+ html+=`<div class="inrow"><button class="chip" data-act="newbonus" style="width:100%">＋ Ajouter un bonus</button></div></div>`;
  const steps=d.steps||0;
  html+=`<div class="card"><div class="sec"><h3 class="f">👟 Pas</h3><span class="pts">${steps>=10000?'✓ +20':'+20 à 10 000'}</span></div>
  <div class="bar"><i style="width:${Math.min(100,steps/100)}%;${steps>=10000?'background:var(--mint)':''}"></i></div>
@@ -370,7 +419,7 @@ function vToday(){
  html+=`</div>`;
  const pen=d.pen||{};
  html+=`<div class="card"><div class="sec"><h3 class="f">😬 Oups</h3><span class="muted small">on note, on avance</span></div>`;
- for(const p of PENALTIES){const n=pen[p.id]||0;html+=`<div class="mrow"><span class="lb">${p.ico} ${p.label}${n?`<small>${n} fois · −${n*p.pts} XP</small>`:''}</span><button class="mb ${n?'ko':''}" data-act="pen" data-id="${p.id}">−${p.pts}</button>${n?`<button class="x" data-act="unpen" data-id="${p.id}" aria-label="Annuler">↺</button>`:''}</div>`}
+ for(const p of PENALTIES){const n=pen[p.id]||0;html+=`<div class="mrow"><span class="lb">${p.ico} ${p.label}${n?`<small>${n} fois${p.soft?' · noté, sans perte d\'XP':' · −'+n*p.pts+' XP'}</small>`:p.soft?'<small style="color:var(--muted)">noté sans te juger, ta série continue</small>':''}</span><button class="mb ${n?'ko':''}" data-act="pen" data-id="${p.id}">${p.soft?'Noter':'−'+p.pts}</button>${n?`<button class="x" data-act="unpen" data-id="${p.id}" aria-label="Annuler">↺</button>`:''}</div>`}
  html+=`<div class="small muted" style="margin-top:6px">Une pesée hors du jour fait aussi échouer le défi pesée de la semaine.</div></div>`;
  return html;
 }
@@ -404,7 +453,7 @@ function vWeek(){
  html+=`<div class="card"><div class="sec"><h3 class="f">Défis de la semaine</h3>${w.legend?'<span class="pill">✨ Légendaire</span>':''}</div>`;
  for(const c of ch)html+=`<div class="chal ${c[2]?'won':''}"><div class="e">${c[2]?'🏆':c[0]}</div><div class="c"><div class="sec" style="margin:0"><b>${c[1]}</b><span class="pts">+${c[5]}</span></div><div class="bar"><i style="width:${c[3]*100}%"></i></div><div class="small muted">${c[4]}</div></div></div>`;
  html+=`<div class="note">Les 3 gros défis réussis la même semaine = <b>semaine légendaire</b>, +200 XP en plus.</div><div class="inrow"><button class="btn" data-act="gorecap" style="width:100%">📋 Voir le récap de cette semaine</button></div></div>`;
- html+=`<div class="card"><h3 class="f">Ma vitrine</h3><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div></div>`;
+ html+=`<div class="card" data-act="govitrine" style="cursor:pointer"><div class="sec"><h3 class="f">Ma vitrine</h3><span class="pts">🏅 ${badgeState().filter(b=>b.on).length}/${BADGES.length} badges ›</span></div><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div></div>`;
  const ws=Object.keys(S.days).filter(k=>S.days[k].w).sort().slice(-12).map(k=>[k,S.days[k].w]);
  html+=`<div class="card"><h3 class="f">⚖️ Évolution du poids</h3>`;
  if(ws.length<2)html+=`<div class="muted small">La courbe apparaît après 2 pesées.</div>`;
@@ -417,7 +466,7 @@ function vWeek(){
 }
 function vBackup(){return `<div class="card"><h3 class="f">💾 Sauvegarde</h3><div class="small muted">Tes données sont gardées sur ce téléphone. Exporte-les de temps en temps et colle le texte dans une note, ou importe celles de l'ancienne version.</div>
  <div class="inrow"><button class="btn alt" data-act="export" style="flex:1">Exporter</button><button class="btn alt" data-act="import" style="flex:1">Importer</button></div>
- <div class="inrow"><button class="btn alt" data-act="notifs" style="flex:1">🔔 Rappels</button><button class="btn alt" data-act="hcauth" style="flex:1">👟 Pas auto</button></div></div>`}
+ <div class="inrow"><button class="btn alt" data-act="notifs" style="flex:1">🔔 Autoriser les rappels</button><button class="btn alt" data-act="hcauth" style="flex:1">👟 Pas auto</button></div></div>`}
 function vRewards(){
  const t=totals();let html=`<div class="card" style="text-align:center"><div class="muted small">Tes pétales à dépenser</div><h1 class="f" style="font-size:40px">🌸 ${t.petals}</h1><div class="small muted">1 XP gagné = 1 pétale. Tu choisis tes récompenses, tu les débloques quand tu veux.</div></div>`;
  html+=`<div class="card"><h3 class="f">Mes récompenses</h3>`;
@@ -426,19 +475,151 @@ function vRewards(){
  html+=vBackup();const cl=(S.meta.claimed||[]).slice().reverse();
  if(cl.length)html+=`<div class="card"><h3 class="f">Déjà offertes à moi-même</h3>${cl.map(r=>`<div class="rew"><span class="lb">🎁 ${esc(r.name)}<small>${esc(fmt(r.date,{day:'numeric',month:'long'}))}</small></span></div>`).join('')}</div>`;
  const names=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
- html+=`<div class="card"><h3 class="f">Réglages</h3><div class="inrow"><span style="flex:1">Jour de pesée</span><select id="wd" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${names.map((n,i)=>`<option value="${i}" ${i===weighDay()?'selected':''}>${n}</option>`).join('')}</select></div>
+ html+=`<div class="card"><h3 class="f">Réglages</h3><div class="inrow"><button class="btn alt" data-act="gorems" style="flex:1">🔔 Mes rappels</button><button class="btn alt" data-act="gotasks" style="flex:1">✅ Mes tâches</button></div><div class="inrow"><span style="flex:1">Jour de pesée</span><select id="wd" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${names.map((n,i)=>`<option value="${i}" ${i===weighDay()?'selected':''}>${n}</option>`).join('')}</select></div>
  <div class="inrow"><span style="flex:1">Durée habituelle des règles</span><select id="pl" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${[3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===(S.meta.periodLen||5)?'selected':''}>${n} jours</option>`).join('')}</select></div>
  <div class="small muted" style="margin-top:10px">Barème : 10 à 15 XP par case, 20 XP à 10 000 pas, 5 XP par repas SOPK friendly, 2 XP par verre d'eau (+20 à 2 L), 50 XP par séance (+20 à la salle), bonus « mieux que prévu » hors règles : +40 par séance de muscu au-delà de 3, +40 par séance douce, 30 XP par journée parfaite, 150 XP par défi hebdo. Malus : −30 XP pour une pesée hors du jour prévu, −15 XP pour le téléphone repris au lit, −10 XP par grignotage (+20 XP pour une journée sans).</div></div>`;
  return html;
 }
+// ---------- Séries et badges ----------
+function series(pred,app){
+ const ks=Object.keys(S.days).sort();if(!ks.length)return {cur:0,best:0};
+ let k=ks[0],t=today(),run=0,best=0;
+ while(k<=t){if(!app||app(k)){if(pred(k)){run++;if(run>best)best=run}else if(k<t)run=0}k=add(k,1)}
+ return {cur:run,best};
+}
+function weekSeries(pred){
+ const ks=Object.keys(S.days).sort();if(!ks.length)return {cur:0,best:0};
+ let m=monday(ks[0]),t=monday(today()),run=0,best=0;
+ while(m<=t){if(pred(weekStats(m))){run++;if(run>best)best=run}else if(m<t)run=0;m=add(m,7)}
+ return {cur:run,best};
+}
+function allSeries(){
+ const L=[
+  ['🔥','Journées validées',series(k=>dayStats(k).ok)],
+  ['👟','10 000 pas',series(k=>(day(k).steps||0)>=10000)],
+  ['💧','2 L d\'eau',series(k=>(day(k).water||0)>=8)],
+  ['🥗','Tous les repas SOPK',series(k=>{const m=day(k).meals||{};return meals(k).every(([id])=>m[id]==='ok')})],
+ ];
+ for(const x of allItems())L.push([x.ico,x.label,series(k=>!!(day(k).h||{})[x.id]||restDay(x,k),k=>applicable(x,k)),x.bonus]);
+ L.push(['🏋️‍♀️','Défi sport (semaines)',weekSeries(w=>w.c.sport),0,1]);
+ L.push(['✨','Semaines légendaires',weekSeries(w=>w.legend),0,1]);
+ return L;
+}
+const BADGES=[
+ ['b1','🌱','Premier jour','Valider une première journée',c=>c.okDays>=1],
+ ['b2','🔥','Une semaine de feu','7 journées validées d\'affilée',c=>c.ser[0][2].best>=7],
+ ['b3','☄️','Inarrêtable','30 journées validées d\'affilée',c=>c.ser[0][2].best>=30],
+ ['b4','🌟','Journée parfaite','Tout cocher en une journée',c=>c.perfect>=1],
+ ['b5','💫','Perfectionniste','10 journées parfaites',c=>c.perfect>=10],
+ ['b6','👟','Semelles de vent','10 000 pas, 7 jours d\'affilée',c=>c.ser[1][2].best>=7],
+ ['b7','🗺️','Exploratrice','1 000 000 de pas au total',c=>c.steps>=1e6],
+ ['b8','💧','Bien hydratée','2 L d\'eau, 7 jours d\'affilée',c=>c.ser[2][2].best>=7],
+ ['b9','🏋️‍♀️','Sportive','Réussir un défi sport de la semaine',c=>c.t.won.sport>=1],
+ ['b10','💪','Machine','Défi sport, 4 semaines d\'affilée',c=>c.sport.best>=4],
+ ['b11','🏢','Habituée de la salle','10 séances à la salle',c=>c.gym>=10],
+ ['b12','🥗','Assiette SOPK','Réussir un défi repas de la semaine',c=>c.t.won.repas>=1],
+ ['b13','✨','Légendaire','Vivre une semaine légendaire',c=>c.t.won.legend>=1],
+ ['b14','📵','Nuits paisibles','Téléphone posé, 7 nuits d\'affilée',c=>c.it('tel')>=7],
+ ['b15','🦷','Sourire éclatant','Dents, 30 jours d\'affilée',c=>c.it('dents')>=30],
+ ['b16','⭐','Bonus addict','20 tâches bonus faites',c=>c.bon>=20],
+ ['b17','🎁','Je me fais plaisir','Débloquer une récompense',c=>(S.meta.claimed||[]).length>=1],
+ ['b18','👑','Reine','Atteindre le niveau 7',c=>c.t.lvl>=7],
+];
+function badgeState(){
+ const ser=allSeries(),c={ser,t:totals(),okDays:0,perfect:0,steps:0,gym:0,bon:0,sport:ser.find(x=>x[1].startsWith('Défi sport'))[2],
+  it:id=>{const x=findItem(id);const r=x&&ser.find(s=>s[1]===x.label);return r?r[2].best:0}};
+ for(const k in S.days){const s=dayStats(k),d=S.days[k];if(s.ok)c.okDays++;if(s.perfect)c.perfect++;c.steps+=d.steps||0;c.bon+=s.bon;c.gym+=(d.sessions||[]).filter(x=>x.p==='salle'&&x.s!=='D').length}
+ return BADGES.map(b=>({id:b[0],ico:b[1],name:b[2],how:b[3],on:!!b[4](c)}));
+}
+function checkBadges(){
+ try{const on=badgeState().filter(b=>b.on);const seen=S.meta.badges;
+  if(!seen){S.meta.badges=on.map(b=>b.id);saveLocal();backupNative();return}
+  const nw=on.filter(b=>!seen.includes(b.id));
+  if(nw.length){S.meta.badges=seen.concat(nw.map(b=>b.id));saveLocal();backupNative();setTimeout(()=>{confetti(120);toast('🏅 Nouveau badge : '+nw[0].ico+' '+nw[0].name)},2000)}
+ }catch(e){}
+}
+function back(label){return `<div class="datenav"><button data-act="back" aria-label="Retour">‹</button><h3 class="f">${label}</h3><span style="width:40px"></span></div>`}
+function vVitrine(){
+ const t=totals(),bs=badgeState(),ser=allSeries();
+ let html=back('Ma vitrine');
+ html+=`<div class="card"><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div><div class="small muted" style="margin-top:6px">Défis de la semaine gagnés</div></div>`;
+ html+=`<div class="card"><h3 class="f">🔥 Mes séries</h3><div class="small muted">En cours · record. Une série en jours ne se casse pas tant que la journée d'aujourd'hui n'est pas finie.</div>`;
+ for(const [ico,label,r,bonus,wk] of ser){if(!r.best&&!r.cur)continue;
+  html+=`<div class="rc"><span>${ico}</span><span class="lb">${esc(label)}${bonus?' <small style="display:inline;color:var(--gold)">bonus</small>':''}</span><span class="v ${r.cur&&r.cur>=r.best?'good':''}">🔥 ${r.cur} <small class="muted">· record ${r.best}${wk?' sem.':' j'}</small></span></div>`}
+ if(!ser.some(x=>x[2].best))html+=`<div class="muted small" style="margin-top:6px">Tes séries apparaîtront dès les premiers jours cochés.</div>`;
+ html+=`</div><div class="card"><div class="sec"><h3 class="f">🏅 Mes badges</h3><span class="pts">${bs.filter(b=>b.on).length}/${bs.length}</span></div><div class="badges">`;
+ for(const b of bs)html+=`<div class="badge ${b.on?'on':''}"><span>${b.on?b.ico:'🔒'}</span><b>${b.name}</b><small>${b.how}</small></div>`;
+ return html+`</div></div>`;
+}
+let TE=null;
+function taskModal(){
+ const x=TE,f=x.f||{t:'d'},dn=['D','L','M','M','J','V','S'];
+ return `<h2 class="f">${x.isNew?'Nouvelle tâche':'Modifier la tâche'}</h2>
+ <div class="inrow"><input id="tl" placeholder="Nom de la tâche" value="${esc(x.label||'')}" maxlength="60" style="font-size:15px"></div>
+ <div class="small muted" style="margin-top:10px">Icône</div><div class="icons">${ICONS.map(i=>`<button class="${i===x.ico?'on':''}" data-act="ticon" data-i="${i}">${i}</button>`).join('')}</div>
+ <div class="small muted" style="margin-top:10px">Où ?</div><div class="seg"><button class="${x.bonus?'':'on'}" data-act="tkind" data-v="0">✅ Checklist</button><button class="${x.bonus?'on':''}" data-act="tkind" data-v="1">⭐ Bonus</button></div>
+ <div class="small muted" style="margin-top:4px">${x.bonus?'Un bonus rapporte des XP mais ne fait pas baisser ta journée s\'il n\'est pas fait.':'Compte dans ta journée, comme les autres cases.'}</div>
+ <div class="small muted" style="margin-top:10px">Fréquence</div><div class="seg"><button class="${f.t==='d'?'on':''}" data-act="tfreq" data-v="d">Chaque jour</button><button class="${f.t==='w'?'on':''}" data-act="tfreq" data-v="w">Certains jours</button><button class="${f.t==='n'?'on':''}" data-act="tfreq" data-v="n">Tous les X j</button></div>
+ ${f.t==='w'?`<div class="dots" style="justify-content:space-between">${[1,2,3,4,5,6,0].map(i=>`<button class="${(f.days||[]).includes(i)?'on':''}" data-act="tday" data-i="${i}">${dn[i]}</button>`).join('')}</div>`:''}
+ ${f.t==='n'?`<div class="inrow"><span>Tous les</span><input id="tn" type="number" inputmode="numeric" min="2" max="30" value="${f.n||2}" style="max-width:80px"><span>jours</span></div>`:''}
+ <div class="inrow"><span style="flex:1">XP gagnés</span><select id="tp" class="sel">${[5,10,15,20,30,50].map(n=>`<option ${n===(x.pts||10)?'selected':''}>${n}</option>`).join('')}</select></div>
+ <div class="inrow"><label style="flex:1;display:flex;gap:8px;align-items:center"><input type="checkbox" id="trc" ${x.remT?'checked':''} style="width:22px;height:22px;flex:none"> 🔔 Rappel à</label><input id="trt" type="time" value="${x.remT||'20:00'}" style="max-width:120px;font-size:15px"></div>
+ <div class="inrow">${x.isNew?'':'<button class="btn alt" data-act="tdel">🗑️</button>'}<button class="btn alt" data-act="close" style="flex:1">Annuler</button><button class="btn" data-act="tsave" style="flex:1">Enregistrer</button></div>`;
+}
+function grabTE(){const v=id=>document.getElementById(id);if(!TE)return;
+ if(v('tl'))TE.label=v('tl').value;if(v('tn'))TE.f.n=Math.min(30,Math.max(2,Math.round(+v('tn').value||2)));if(v('tp'))TE.pts=+v('tp').value;
+ if(v('trc'))TE.remT=v('trc').checked?(v('trt').value||'20:00'):'';}
+function openTask(id,bonus){
+ const x=id&&tasks().find(t=>t.id===id);
+ const r=x&&rems().find(r=>r.id==='t_'+x.id);
+ TE=x?JSON.parse(JSON.stringify(x)):{id:'c'+Date.now(),ico:bonus?'⭐':'✅',label:'',pts:10,bonus:bonus?1:0,f:{t:'d'},isNew:1};
+ TE.f=TE.f||{t:'d'};TE.remT=r&&r.on?r.t:'';openModal(taskModal());
+}
+function saveTask(){
+ grabTE();const x=TE;if(!x.label.trim()){toast('Donne un nom à ta tâche');return}
+ if(x.f.t==='w'&&!(x.f.days||[]).length){toast('Choisis au moins un jour');return}
+ const t={id:x.id,ico:x.ico,label:x.label.trim().slice(0,60),pts:x.pts,bonus:x.bonus?1:0,f:x.f.t==='w'?{t:'w',days:x.f.days}:x.f.t==='n'?{t:'n',n:x.f.n||2}:{t:'d'}};
+ editMeta(m=>{const L=(m.tasks||DEFAULT_TASKS.slice()).filter(y=>y.id!==t.id);const i=(m.tasks||DEFAULT_TASKS).findIndex(y=>y.id===t.id);if(i>=0)L.splice(i,0,t);else L.push(t);m.tasks=L;
+  const R=(m.rems||DEFAULT_REMS.slice()).filter(r=>r.id!=='t_'+t.id);if(x.remT)R.push({id:'t_'+t.id,t:x.remT,items:[t.id],on:1});m.rems=R});
+ closeModal();toast(x.isNew?'✅ Tâche ajoutée':'✅ Tâche modifiée');
+}
+function vTasks(){
+ let html=back('Mes tâches');
+ const row=x=>`<div class="rc"><span>${x.ico}</span><span class="lb">${esc(x.label)}<small style="display:block;color:var(--muted);font-weight:600">${x.bonus?'⭐ bonus · ':''}${freqTxt(x)} · +${x.pts} XP</small></span><button class="chip" data-act="edittask" data-id="${esc(x.id)}">✏️</button></div>`;
+ const cs=tasks().filter(t=>!t.bonus),bs=bonusItems();
+ html+=`<div class="card"><h3 class="f">✅ Mes tâches perso</h3>${cs.length?cs.map(row).join(''):'<div class="muted small">Aucune pour l\'instant.</div>'}<div class="inrow"><button class="btn" data-act="newtask" style="width:100%">＋ Nouvelle tâche</button></div></div>`;
+ html+=`<div class="card"><h3 class="f">⭐ Mes bonus</h3>${bs.length?bs.map(row).join(''):'<div class="muted small">Aucun bonus pour l\'instant.</div>'}<div class="inrow"><button class="btn alt" data-act="newbonus" style="width:100%">＋ Nouveau bonus</button></div></div>`;
+ html+=`<div class="card"><h3 class="f">Les cases de base</h3><div class="small muted">Celles-ci sont fixes : ${HABITS.map(x=>x.ico).join(' ')}</div></div>`;
+ return html;
+}
+function vRems(){
+ let html=back('Mes rappels');
+ const st=NATIVE?'':'<div class="note">Les rappels ne marchent que dans l\'appli Android.</div>';
+ html+=st+`<div class="small muted" style="margin:6px 2px">Un rappel ne sonne que si ses cases ne sont pas encore cochées ce jour-là.</div>`;
+ for(const r of rems()){
+  html+=`<div class="card ${r.on?'':'off'}"><div class="sec"><h3 class="f" style="font-size:16px">${esc(remTitle(r))}</h3><button class="chip ${r.on?'on':''}" data-act="remon" data-id="${r.id}">${r.on?'Activé':'Coupé'}</button></div>
+  <div class="inrow"><span style="flex:1">${r.kind==='recap'?'Le dimanche à':'Heure'}</span><input type="time" class="remt" data-id="${r.id}" value="${r.t}" style="max-width:130px;font-size:16px"></div>`;
+  if(r.kind==='pas')html+=`<div class="small muted" style="margin-top:6px">Seulement si tu n'as pas encore 10 000 pas.</div>`;
+  if(!r.kind){
+   const open=remOpen.has(r.id)||!(r.items||[]).length;
+   if(open){html+=`<div class="inrow"><input class="remn" data-id="${r.id}" placeholder="Titre (facultatif)" value="${esc(r.title||'')}" style="font-size:14px;font-weight:700"></div>
+   <div class="small muted" style="margin-top:8px">Touche les cases à rappeler</div><div class="chips">${allItems().map(x=>`<button class="chip ${(r.items||[]).includes(x.id)?'on':''}" data-act="remitem" data-id="${r.id}" data-x="${esc(x.id)}">${x.ico} ${esc(x.label)}</button>`).join('')}</div>
+   <div class="inrow"><button class="chip" data-act="remdel" data-id="${r.id}">🗑️ Supprimer</button><button class="chip on" data-act="remtog" data-id="${r.id}" style="margin-left:auto">✓ Terminé</button></div>`}
+   else html+=`<div class="small muted" style="margin-top:8px">Pour : ${(r.items||[]).map(findItem).filter(Boolean).map(x=>x.ico+' '+esc(x.label)).join(', ')}</div><div class="inrow"><button class="chip" data-act="remtog" data-id="${r.id}">✏️ Modifier</button></div>`;}
+  html+=`</div>`;}
+ html+=`<div class="inrow" style="margin-bottom:12px"><button class="btn" data-act="remadd" style="width:100%">＋ Nouveau rappel</button></div>`;
+ return html;
+}
+const remOpen=new Set();
+function editRem(id,fn){editMeta(m=>{m.rems=(m.rems||DEFAULT_REMS).map(r=>{if(r.id!==id)return r;const c=JSON.parse(JSON.stringify(r));fn(c);return c})})}
 let renderLater=false;
 function render(){
  const a=document.activeElement;if(a&&a.tagName==='INPUT'&&document.getElementById('view').contains(a)){renderLater=true;header();return}
  renderLater=false;
  try{header();
- document.getElementById('view').innerHTML=tab==='today'?vToday():tab==='sport'?vSport():tab==='week'?vWeek():tab==='recap'?vRecap():vRewards();
+ document.getElementById('view').innerHTML=tab==='today'?vToday():tab==='sport'?vSport():tab==='week'?vWeek():tab==='recap'?vRecap():tab==='vitrine'?vVitrine():tab==='tasks'?vTasks():tab==='rems'?vRems():vRewards();
  }catch(e){document.getElementById('view').innerHTML='<div class="card">⚠️ Un bug d\'affichage : '+esc(e&&e.message||e)+'<br><span class="small muted">Envoie une capture à Claude. Tes données sont en sécurité.</span></div>'}
- document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+ const tt={recap:'week',vitrine:'week',tasks:'rewards',rems:'rewards'}[tab]||tab;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tt));
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(renderLater)render()},50));
 
@@ -447,26 +628,33 @@ document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.cl
 document.getElementById('modal').addEventListener('click',e=>{const ma=e.target.dataset.act;
  if(ma==='copyex'){const t=document.getElementById('ex');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('📋 Copié')).catch(()=>{try{document.execCommand('copy');toast('📋 Copié')}catch(x){toast('Sélectionne et copie le texte')}})}
  if(ma==='doimport'){try{const o=JSON.parse(document.getElementById('im').value.trim());if(!o||typeof o.days!=='object')throw 0;S.days=o.days||{};S.meta=o.meta||{};S.meta.onboarded=1;saveLocal();backupNative();closeModal();render();scheduleAll();confetti(60);toast('✅ Données importées')}catch(x){toast('⚠️ Texte non reconnu')}}
+ if(ma==='ticon'){grabTE();TE.ico=e.target.dataset.i;openModal(taskModal())}
+ if(ma==='tkind'){grabTE();TE.bonus=+e.target.dataset.v;openModal(taskModal())}
+ if(ma==='tfreq'){grabTE();TE.f.t=e.target.dataset.v;if(TE.f.t==='w'&&!TE.f.days)TE.f.days=[];if(TE.f.t==='n'&&!TE.f.n)TE.f.n=2;openModal(taskModal())}
+ if(ma==='tday'){grabTE();const i=+e.target.dataset.i;TE.f.days=(TE.f.days||[]).includes(i)?TE.f.days.filter(x=>x!==i):(TE.f.days||[]).concat([i]);openModal(taskModal())}
+ if(ma==='tsave')saveTask();
+ if(ma==='tdel'){const id=TE.id;closeModal();editMeta(m=>{m.tasks=(m.tasks||DEFAULT_TASKS).filter(t=>t.id!==id);m.rems=(m.rems||DEFAULT_REMS).filter(r=>r.id!=='t_'+id)});toast('🗑️ Tâche supprimée')}
  if(ma==='onbnotif')askNotifs();
  if(ma==='onbhc')askHealth();
  if(ma==='onbimport'){closeModal();act('import')}
  if(ma==='onbdone'){closeModal();editMeta(m=>{m.onboarded=1})}
  if(e.target.id==='modal'||ma==='close')closeModal();if(e.target.dataset.act==='doclaim'){const r=rewards().find(x=>x.id===e.target.dataset.id);closeModal();if(r){editMeta(m=>{m.rewards=m.rewards||DEFAULT_REWARDS.slice();m.claimed=(m.claimed||[]).concat([{name:r.name,cost:r.cost,date:today()}])});confetti(120);toast('🎁 Profite, tu l\'as mérité')}}});
-document.getElementById('view').addEventListener('change',e=>{if(e.target.id==='wd')editMeta(m=>{m.weighDay=+e.target.value});if(e.target.id==='pl')editMeta(m=>{m.periodLen=+e.target.value})});
+document.getElementById('view').addEventListener('change',e=>{if(e.target.classList.contains('remt')&&e.target.value){const t=e.target.value;editRem(e.target.dataset.id,r=>{r.t=t})}if(e.target.classList.contains('remn')){const t=e.target.value.trim().slice(0,50);editRem(e.target.dataset.id,r=>{if(t)r.title=t;else delete r.title})}if(e.target.id==='wd')editMeta(m=>{m.weighDay=+e.target.value});if(e.target.id==='pl')editMeta(m=>{m.periodLen=+e.target.value})});
 document.getElementById('view').addEventListener('keydown',e=>{if(e.key==='Enter'){if(e.target.id==='steps')act('steps');if(e.target.id==='w')act('w');if(e.target.id==='rn'||e.target.id==='rc')act('addrew')}});
 document.getElementById('view').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)act(b.dataset.act,b.dataset)});
+document.querySelector('header.top').addEventListener('click',e=>{if(e.target.closest('[data-act="govitrine"]'))act('govitrine')});
 function act(a,ds){ds=ds||{};
  const v=id=>document.getElementById(id);
  if(a==='prev'){cur=add(cur,-1);render()}
  if(a==='next'&&cur<today()){cur=add(cur,1);render()}
  if(a==='hard')edit(cur,d=>{d.hard=!d.hard});
- if(a==='hab'&&ds.id==='nosnack'&&(day(cur).pen||{}).grignote){toast('🍪 Grignotage noté aujourd\'hui : case bloquée');return}
+ if(a==='hab'&&ds.id==='nosnack'&&((day(cur).pen||{}).grignote||(day(cur).pen||{}).crise)){toast('🍪 Grignotage noté aujourd\'hui : case bloquée');return}
  if(a==='hab')edit(cur,d=>{d.h=d.h||{};d.h[ds.id]=!d.h[ds.id];if(!d.h[ds.id])delete d.h[ds.id]});
  if(a==='steps'){const n=Math.max(0,Math.round(+v('steps').value||0));v('steps').blur();edit(cur,d=>{d.steps=n})}
  if(a==='meal')edit(cur,d=>{d.meals=d.meals||{};if(d.meals[ds.id]===ds.v)delete d.meals[ds.id];else d.meals[ds.id]=ds.v});
  if(a==='allok')edit(cur,d=>{d.meals={};for(const [id] of meals(cur))d.meals[id]='ok'});
  if(a==='water')edit(cur,d=>{const i=+ds.i;d.water=(d.water||0)===i+1?i:i+1});
- if(a==='pen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=(d.pen[ds.id]||0)+1;if(ds.id==='tel'&&d.h)delete d.h.tel;if(ds.id==='grignote'&&d.h)delete d.h.nosnack});
+ if(a==='pen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=(d.pen[ds.id]||0)+1;if(ds.id==='tel'&&d.h)delete d.h.tel;if((ds.id==='grignote'||ds.id==='crise')&&d.h)delete d.h.nosnack});if(a==='pen'&&ds.id==='crise')setTimeout(()=>toast('Noté 💗 Ce n\'est pas un échec, la journée continue.'),1900);
  if(a==='unpen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=Math.max(0,(d.pen[ds.id]||0)-1);if(!d.pen[ds.id])delete d.pen[ds.id]});
  if(a==='w'){const n=Math.round((+String(v('w').value).replace(',','.')||0)*10)/10;v('w').blur();if(n>20&&n<400)edit(cur,d=>{d.w=n});else if(!n)edit(cur,d=>{delete d.w})}
  if(a==='unsess')edit(cur,d=>{d.sessions=(d.sessions||[]).filter((_,i)=>i!==+ds.i)});
@@ -478,6 +666,19 @@ function act(a,ds){ds=ds||{};
  if(a==='import')openModal(`<h2 class="f">Importer mes données</h2><p class="small muted">Colle ici le texte exporté. Il remplace les données actuelles de l'appli.</p><textarea id="im" placeholder="Colle ici…"></textarea><div class="inrow"><button class="btn alt" data-act="close" style="flex:1">Annuler</button><button class="btn" data-act="doimport" style="flex:1">Importer</button></div>`);
  if(a==='notifs')askNotifs();
  if(a==='hcauth')askHealth();
+ if(a==='govitrine'){prevTab=tab;tab='vitrine';window.scrollTo(0,0);render()}
+ if(a==='gotasks'){prevTab=tab;tab='tasks';window.scrollTo(0,0);render()}
+ if(a==='gorems'){prevTab=tab;tab='rems';window.scrollTo(0,0);render()}
+ if(a==='back'){tab=prevTab&&prevTab!==tab?prevTab:'today';prevTab=null;window.scrollTo(0,0);render()}
+ if(a==='newtask')openTask(null,0);
+ if(a==='newbonus')openTask(null,1);
+ if(a==='edittask')openTask(ds.id);
+ if(a==='remtog'){remOpen.has(ds.id)?remOpen.delete(ds.id):remOpen.add(ds.id);render()}
+ if(a==='remon')editRem(ds.id,r=>{r.on=r.on?0:1});
+ if(a==='remitem')editRem(ds.id,r=>{r.items=r.items||[];r.items=r.items.includes(ds.x)?r.items.filter(i=>i!==ds.x):r.items.concat([ds.x])});
+ if(a==='remdel')editMeta(m=>{m.rems=(m.rems||DEFAULT_REMS).filter(r=>r.id!==ds.id)});
+ if(a==='remadd')editMeta(m=>{m.rems=(m.rems||DEFAULT_REMS.slice()).concat([{id:'r'+Date.now(),t:'12:00',items:[],on:1}])});
+ if(a==='syncnow'){syncSteps(true)}
  if(a==='gosport'){tab='sport';window.scrollTo(0,0);render()}
  if(a==='sel'){sSel=ds.id;render()}
  if(a==='place'){sPlace=ds.id;try{localStorage.setItem(LS+'-ui',JSON.stringify({p:sPlace}))}catch(e){}render()}
@@ -502,7 +703,11 @@ const HC={state:'unknown'}; // unknown | unavailable | denied | ok
 function backupNative(){try{P.Preferences&&P.Preferences.set({key:'lifegame',value:JSON.stringify(S)})}catch(e){}}
 function stepsNative(k){
  if(!NATIVE)return '';
- if(HC.state==='ok')return `<div class="small muted" style="margin-top:6px">📲 Pas récupérés automatiquement${k===today()?' · mis à jour à l\'ouverture':''}. Tu peux corriger à la main.</div>`;
+ if(HC.state==='ok'){const i=HC.info||{};
+  let m=i.at?`📲 Health Connect · synchro à ${i.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} : ${(i.n||0).toLocaleString('fr-FR')} pas trouvés aujourd'hui.`:'📲 Health Connect connecté.';
+  if(i.err)m+=`<br>⚠️ ${esc(i.err)}`;
+  if(i.at&&!i.n&&!i.err)m+=`<br>0 pas ? Vérifie que l'appli qui compte tes pas (Samsung Health, Google Fit, Fitbit…) partage bien ses données avec Health Connect.`;
+  return `<div class="small muted" style="margin-top:6px">${m}</div><div class="inrow"><button class="chip" data-act="syncnow" style="flex:1">🔄 Synchroniser maintenant</button><button class="chip" data-act="hcauth">⚙️</button></div>`;}
  if(HC.state==='unavailable')return `<div class="inrow"><button class="chip" data-act="hcauth" style="width:100%">📲 Installer Health Connect pour les pas automatiques</button></div>`;
  return `<div class="inrow"><button class="chip" data-act="hcauth" style="width:100%">📲 Récupérer mes pas automatiquement</button></div>`;
 }
@@ -522,16 +727,26 @@ async function askHealth(){
  }catch(e){toast('Health Connect : '+(e&&e.message||'erreur'))}
  render();
 }
-async function syncSteps(){
- if(HC.state!=='ok')return;
- let changed=false;const t=today();
- for(let i=0;i<8;i++){const k=add(t,-i);
-  try{const r=await P.Health.queryAggregated({dataType:'steps',startDate:midnightISO(k),endDate:i===0?new Date().toISOString():midnightISO(add(k,1)),bucket:'day',aggregation:'sum'});
-   const n=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||0),0));
+let syncing=false;
+async function stepsOf(k,i){
+ const q={dataType:'steps',startDate:midnightISO(k),endDate:i===0?new Date().toISOString():midnightISO(add(k,1))};
+ let n=null,err=null;
+ try{const r=await P.Health.queryAggregated(Object.assign({bucket:'day',aggregation:'sum'},q));n=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||(s.values&&s.values.sum)||0),0))}catch(e){err=e}
+ if(!n){try{const r=await P.Health.readSamples(Object.assign({limit:10000},q));const m=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||0),0));if(m||n===null)n=m;err=null}catch(e){if(n===null)err=err||e}}
+ if(n===null)throw err||new Error('aucune donnée');return n;
+}
+async function syncSteps(manual){
+ if(!P.Health)return;
+ if(HC.state!=='ok'){await hcCheck();if(HC.state!=='ok'){if(manual){toast('Autorise d\'abord l\'accès à tes pas');askHealth()}render();return}}
+ if(syncing)return;syncing=true;
+ let changed=false;const t=today();HC.info={at:new Date(),n:0,err:''};
+ try{for(let i=0;i<8;i++){const k=add(t,-i);
+  try{const n=await stepsOf(k,i);if(i===0)HC.info.n=n;
    const d=day(k);if(n>(d.steps||0)){S.days[k]=Object.assign({},d,{steps:n});changed=true}
-  }catch(e){}
- }
- if(changed){saveLocal();backupNative();render();scheduleAll()}
+  }catch(e){if(i===0)HC.info.err='Lecture impossible : '+(e&&e.message||e)}
+ }}finally{syncing=false}
+ if(changed){saveLocal();backupNative();scheduleAll()}
+ render();if(manual)toast(HC.info.err?'⚠️ Synchro impossible':'👟 '+HC.info.n.toLocaleString('fr-FR')+' pas aujourd\'hui');
 }
 async function askNotifs(){
  const L=P.LocalNotifications;if(!L){toast('Disponible seulement dans l\'appli Android');return}
@@ -546,15 +761,17 @@ async function scheduleAll(){
   const pend=await L.getPending();if(pend.notifications&&pend.notifications.length)await L.cancel({notifications:pend.notifications.map(n=>({id:n.id}))});
   const now=new Date(),list=[];
   const at=(k,h,m)=>{const d=parse(k);d.setHours(h,m,0,0);return d};
-  const mk=(k,t,h,m,title,body,extra)=>{const when=at(k,h,m);if(when>now)list.push({id:+(k.replace(/-/g,'').slice(2))*10+t,title,body,channelId:'rappels',smallIcon:'ic_stat_heart',iconColor:'#E2457F',schedule:{at:when,allowWhileIdle:true},extra:extra||{}})};
+  const dayIdx=k=>Math.round(Date.UTC(...k.split('-').map((v,j)=>j===1?v-1:+v))/864e5);
+  const mk=(k,t,h,m,title,body,extra)=>{const when=at(k,h,m);if(when>now)list.push({id:dayIdx(k)*100+t,title,body,channelId:'rappels',smallIcon:'ic_stat_heart',iconColor:'#E2457F',schedule:{at:when,allowWhileIdle:true},extra:extra||{}})};
+  const R=rems().slice(0,99);
   for(let i=0;i<8;i++){const k=add(today(),i),d=day(k),h=d.h||{};
-   if(!h.inoM)mk(k,1,7,30,'🌅 Inositol du matin','Une petite gélule, une case de plus 💊');
-   if(!h.inoS)mk(k,2,20,30,'🌙 Inositol + compléments','C\'est l\'heure de ton inositol et de tes compléments.');
-   const st=d.steps||0;
-   if(st<10000)mk(k,3,21,0,'👟 As-tu fini tes pas ?',st?`Tu en es à ${st.toLocaleString('fr-FR')} pas, encore ${(10000-st).toLocaleString('fr-FR')} pour 10 000.`:'Encore un peu de temps pour atteindre tes 10 000 pas.');
-   const miss=[!h.douche&&'🚿 douche',!h.dents&&'🦷 dents',!h.plaque&&'📳 plaque vibrante'].filter(Boolean);
-   if(miss.length)mk(k,4,22,0,'💗 L\'heure de prendre soin de toi','Il te reste : '+miss.join(', ')+'.');
-   if(dow(k)===0)mk(k,5,9,0,'🏆 Ton récap de la semaine est prêt','Regarde ce que tu as accompli cette semaine et où tu peux progresser.',{recap:1});
+   for(const [j,r] of R.entries()){if(!r.on||!/^\d\d:\d\d$/.test(r.t||''))continue;const [hh,mm]=r.t.split(':').map(Number);
+    if(r.kind==='pas'){const st=d.steps||0;if(st<10000)mk(k,j,hh,mm,'👟 As-tu fini tes pas ?',st?`Tu en es à ${st.toLocaleString('fr-FR')} pas, encore ${(10000-st).toLocaleString('fr-FR')} pour 10 000.`:'Encore un peu de temps pour atteindre tes 10 000 pas.');continue}
+    if(r.kind==='recap'){if(dow(k)===0)mk(k,j,hh,mm,'🏆 Ton récap de la semaine est prêt','Regarde ce que tu as accompli cette semaine et où tu peux progresser.',{recap:1});continue}
+    const its=(r.items||[]).map(findItem).filter(x=>x&&applicable(x,k)&&!h[x.id]&&!restDay(x,k));if(!its.length)continue;
+    if((r.items||[]).length===1&&!r.title){const x=its[0],tx=REM_TXT[x.id];mk(k,j,hh,mm,tx?tx[0]:x.ico+' '+x.label,tx?tx[1]:'Une case de plus à cocher 💪')}
+    else mk(k,j,hh,mm,r.title||'⏰ Petit rappel','Il te reste : '+its.map(x=>x.ico+' '+x.label.toLowerCase()).join(', ')+'.');
+   }
   }
   if(list.length)await L.schedule({notifications:list});
  }catch(e){console.error(e)}
@@ -565,8 +782,8 @@ function vRecap(){
  const mon=weekRef||monday(today()),w=weekStats(mon),t=today();
  const ks=w.ks.filter(k=>k<=t),n=ks.length||1;
  let xp=w.bonus;for(const k of ks)xp+=dayStats(k).pts;
- const rate=id=>{const x=HABITS.find(h=>h.id===id);const app=ks.filter(k=>applicable(x,k));const done=app.filter(k=>((day(k).h||{})[id])||(x.every2&&brosseRest(k))).length;return [done,app.length]};
- const rows=HABITS.map(x=>{const [d,a]=rate(x.id);return {ico:x.ico,label:x.label,d,a,r:a?d/a:1}}).filter(r=>r.a);
+ const rate=id=>{const x=findItem(id);const app=ks.filter(k=>applicable(x,k));const done=app.filter(k=>((day(k).h||{})[id])||restDay(x,k)).length;return [done,app.length]};
+ const rows=checkItems().map(x=>{const [d,a]=rate(x.id);return {ico:x.ico,label:x.label,d,a,r:a?d/a:1}}).filter(r=>r.a);
  const stepsAvg=Math.round(ks.reduce((s,k)=>s+(day(k).steps||0),0)/n);
  const waterAvg=ks.reduce((s,k)=>s+(day(k).water||0),0)/n*0.25;
  const pr=w.logged?Math.round(w.ok/w.logged*100):0;
@@ -578,7 +795,8 @@ function vRecap(){
  if(waterAvg>=2)good.push(`💧 2 L d'eau en moyenne`);else bad.push(`💧 Eau : ${waterAvg.toFixed(1).replace('.',',')} L par jour en moyenne (objectif 2 L)`);
  for(const r of rows)if(r.r>=.85)good.push(`${r.ico} ${r.label} : ${r.d}/${r.a}`);
  for(const r of rows.filter(r=>r.r<.5).sort((a,b)=>a.r-b.r).slice(0,3))bad.push(`${r.ico} ${r.label} : ${r.d}/${r.a}`);
- for(const p of PENALTIES)if(pen[p.id])bad.push(`${p.ico} ${p.label} : ${pen[p.id]} fois (−${pen[p.id]*p.pts} XP)`);
+ const bonN=ks.reduce((a,k)=>a+dayStats(k).bon,0);if(bonN)good.push(`⭐ ${bonN} tâche(s) bonus faite(s)`);
+ for(const p of PENALTIES)if(pen[p.id]&&!p.soft)bad.push(`${p.ico} ${p.label} : ${pen[p.id]} fois (−${pen[p.id]*p.pts} XP)`);
  if(w.c.pesee)good.push('⚖️ Une seule pesée, le bon jour');
  if(w.over)good.push(`✨ Bonus « mieux que prévu » : +${w.over} XP`);
  const isCur=mon===monday(t);
@@ -603,7 +821,9 @@ function vRecap(){
  if(L){try{await L.createChannel({id:'rappels',name:'Rappels',description:'Rappels de Life game',importance:4,visibility:1,vibration:true})}catch(e){}
   L.addListener('localNotificationActionPerformed',a=>{const x=(a.notification&&a.notification.extra)||{};if(x.recap){tab='recap';weekRef=monday(today())}else{tab='today';cur=today()}render()});}
  await hcCheck();render();await syncSteps();scheduleAll();
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(cur<today()&&cur===lastToday)cur=today();syncSteps();scheduleAll();render()}});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(cur<today()&&cur===lastToday)cur=today();syncSteps();scheduleAll();render()}else syncSteps()});
+ setInterval(()=>{if(document.visibilityState==='visible')syncSteps()},600000);
+ checkBadges();
  if(!S.meta.onboarded)openModal(`<h2 class="f">Bienvenue dans Life game 💗</h2><p class="small muted">3 petites choses pour bien démarrer :</p>
   <div class="inrow"><button class="btn alt" data-act="onbnotif" style="width:100%">🔔 Activer mes rappels</button></div>
   <div class="inrow"><button class="btn alt" data-act="onbhc" style="width:100%">👟 Récupérer mes pas automatiquement</button></div>
