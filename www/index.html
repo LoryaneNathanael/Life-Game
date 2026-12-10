@@ -137,6 +137,27 @@ button,input,select{font:inherit;color:inherit}
   <button data-tab="rewards"><span>🎁</span>Récompenses</button>
 </nav>
 <div class="toast" id="toast"></div>
+<style>
+#hello{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:30px;
+ background:radial-gradient(120% 80% at 50% 0%,#fff 0%,var(--soft) 55%,#f3e6fa 100%);transition:opacity .55s,transform .55s;overflow:hidden}
+#hello h1{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:38px;line-height:1.15;margin:0;opacity:0;
+ background:linear-gradient(90deg,var(--pink),var(--plum));-webkit-background-clip:text;background-clip:text;color:transparent}
+#hello p{margin:0;color:var(--muted);font-weight:700;opacity:0;max-width:300px}
+#hello .hh{opacity:0;transform:scale(.3)}
+#hello .hh svg{box-shadow:0 14px 34px -14px var(--pink)}
+#hello.go .hh{animation:hpop .7s cubic-bezier(.2,1.6,.4,1) .05s forwards,hbeat 1.1s ease-in-out .9s infinite}
+#hello.go h1{animation:hup .6s ease-out .45s forwards}
+#hello.go p{animation:hup .6s ease-out .8s forwards}
+#hello.out{opacity:0;transform:scale(1.06);pointer-events:none}
+#hello.bd h1{font-size:34px}
+#hello .balloon{position:absolute;bottom:-60px;font-size:34px;animation:fly 3.6s ease-in forwards}
+@keyframes hpop{to{opacity:1;transform:scale(1)}}
+@keyframes hbeat{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes hup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fly{to{transform:translateY(-120vh) rotate(18deg)}}
+.bdcard{background:linear-gradient(135deg,color-mix(in srgb,var(--pink) 14%,#fff),color-mix(in srgb,var(--gold) 16%,#fff));border-color:var(--gold)}
+</style>
+<div id="hello"><div class="hh"></div><h1></h1><p></p></div>
 <div class="modal" id="modal"><div class="card" id="modalBody"></div></div>
 
 <style>
@@ -219,11 +240,15 @@ const DEFAULT_TASKS=[
  {id:'b_lever',ico:'⏰',label:'Me lever à l\'heure',pts:10,bonus:1,f:{t:'d'}},
  {id:'b_lect',ico:'📖',label:'Lecture',pts:10,bonus:1,f:{t:'d'}},
 ];
-const tasks=()=>S.meta.tasks||DEFAULT_TASKS;
-function checkItems(){return HABITS.concat(tasks().filter(t=>!t.bonus))}
-function bonusItems(){return tasks().filter(t=>t.bonus)}
-function allItems(){return HABITS.concat(tasks())}
-function findItem(id){return allItems().find(x=>x.id===id)}
+const tasks=()=>(S.meta.tasks||DEFAULT_TASKS).filter(t=>!t.hidden);
+function baseAll(){const ov=S.meta.habitOv||{};return HABITS.map(h=>{const o=ov[h.id];if(!o)return h;const x=Object.assign({},h,o,{base:1});if(o.f){delete x.days;delete x.every2;delete x.sub}return x})}
+function baseItems(){return baseAll().filter(x=>!x.hidden)}
+function hiddenItems(){return baseAll().filter(x=>x.hidden).concat((S.meta.tasks||[]).filter(t=>t.hidden))}
+function checkItems(){return baseItems().filter(x=>!x.bonus).concat(tasks().filter(t=>!t.bonus))}
+function bonusItems(){return baseItems().filter(x=>x.bonus).concat(tasks().filter(t=>t.bonus))}
+function allItems(){return baseItems().concat(tasks())}
+function findItem(id){return allItems().find(x=>x.id===id)||hiddenItems().find(x=>x.id===id)}
+const isBase=id=>HABITS.some(h=>h.id===id);
 const DEFAULT_REMS=[
  {id:'r_inoM',t:'07:30',items:['inoM'],on:1},
  {id:'r_inoS',t:'20:30',items:['inoS'],on:1},
@@ -287,13 +312,14 @@ const rewards=()=>S.meta.rewards||DEFAULT_REWARDS;
 function applicable(x,k){if(x.days)return x.days.includes(dow(k));const f=x.f;if(f&&f.t==='w')return (f.days||[]).includes(dow(k));return true}
 function everyN(x){return x.every2?2:(x.f&&x.f.t==='n'?Math.max(2,x.f.n|0):0)}
 function restDay(x,k){const n=everyN(x);if(!n||(day(k).h||{})[x.id])return false;for(let i=1;i<n;i++)if((day(add(k,-i)).h||{})[x.id])return true;return false}
-function freqTxt(x){const f=x.f||{};if(f.t==='w')return ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'].filter((_,i)=>(f.days||[]).includes(i)).join(' · ')||'aucun jour';if(f.t==='n')return 'tous les '+f.n+' jours';return 'tous les jours'}
+function freqTxt(x){if(!x.f&&x.days)return freqTxt({f:{t:'w',days:x.days}});if(!x.f&&x.every2)return 'un jour sur deux';const f=x.f||{};if(f.t==='w')return ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'].filter((_,i)=>(f.days||[]).includes(i)).join(' · ')||'aucun jour';if(f.t==='n')return 'tous les '+f.n+' jours';return 'tous les jours'}
 function brosseRest(k){const d=day(k);return !(d.h&&d.h.brosse)&&!!(day(add(k,-1)).h||{}).brosse}
 function dayStats(k){
  const d=day(k),h=d.h||{};let done=0,total=0,pts=0,bon=0;
  for(const x of checkItems()){if(!applicable(x,k))continue;total++;
   if(h[x.id]){done++;pts+=x.pts}else if(restDay(x,k))done++;}
  for(const x of bonusItems())if(h[x.id]){pts+=x.pts;bon++}
+ for(const x of hiddenItems())if(h[x.id])pts+=x.pts;
  total++;if((d.steps||0)>=10000){done++;pts+=20}
  const m=d.meals||{};for(const [id] of meals(k)){total++;if(m[id]==='ok'){done++;pts+=5}}
  const wa=d.water||0;total++;pts+=Math.min(wa,8)*2;if(wa>=8){done++;pts+=20}
@@ -301,6 +327,7 @@ function dayStats(k){
  const pen=d.pen||{};for(const p of PENALTIES)pts-=(pen[p.id]||0)*p.pts;
  for(const s of d.sessions||[])pts+=s.s==='D'?15:50+(s.p==='salle'?20:0);
  if(d.w)pts+=20;
+ if(S.meta.bday&&k.slice(5)===S.meta.bday&&S.days[k])pts+=100;
  const ess=!!(h.dents&&h.douche&&h.inoM);
  return {done,total,pts,perfect,ess,bon,pct:done/total,ok:done/total>=.7||(d.hard&&ess)};
 }
@@ -382,6 +409,7 @@ function vToday(){
  const msg=s.perfect?'Journée parfaite. Tout est coché 🌟':s.ok?'Journée validée pour ta série 🔥':d.hard?'Mode jour difficile : vise les 3 étoiles ★':'Chaque case compte, même une seule.';
  html+=`<div class="card"><div class="hero">${ring(s.pct)}<div><h2 class="f">${s.done} / ${s.total} cases</h2><div class="muted small">${msg}</div><div style="margin-top:8px"><button class="chip ${d.hard?'on':''}" data-act="hard">😮‍💨 Jour difficile</button></div></div></div>
  ${d.hard?'<div class="note">Aujourd\'hui, seules les 3 cases ★ comptent pour garder ta série : dents, douche, inositol du matin. Le reste, c\'est du bonus. Tu fais ce que tu peux, c\'est déjà beaucoup.</div>':''}</div>`;
+ if(isBirthday(k))html+=`<div class="card bdcard"><h2 class="f">🎂 Joyeux anniversaire${S.meta.name?' '+esc(S.meta.name):''} !</h2><div class="small">+100 XP offerts pour fêter ça. Et aujourd'hui, chaque case cochée est un cadeau que tu te fais 🎁</div></div>`;
  const per=periodOf(k);
  if(per){const n=Math.round((parse(k)-parse(per.s))/864e5)+1;
   html+=`<div class="card" style="border-color:var(--pink)"><div class="sec"><h3 class="f">🩸 Jour ${n} de tes règles</h3>${per.s===k?`<button class="chip" data-act="perundo">Annuler</button>`:''}</div><div class="muted small">Séance en plus interdite. Tes séances prévues restent possibles si tu en as l'énergie, sinon repos.</div>${per.s!==k&&!per.e?`<div class="inrow"><button class="btn alt" data-act="perend" style="width:100%">Mes règles sont finies (dernier jour hier)</button></div>`:''}</div>`;}
@@ -475,7 +503,7 @@ function vRewards(){
  html+=vBackup();const cl=(S.meta.claimed||[]).slice().reverse();
  if(cl.length)html+=`<div class="card"><h3 class="f">Déjà offertes à moi-même</h3>${cl.map(r=>`<div class="rew"><span class="lb">🎁 ${esc(r.name)}<small>${esc(fmt(r.date,{day:'numeric',month:'long'}))}</small></span></div>`).join('')}</div>`;
  const names=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
- html+=`<div class="card"><h3 class="f">Réglages</h3><div class="inrow"><button class="btn alt" data-act="gorems" style="flex:1">🔔 Mes rappels</button><button class="btn alt" data-act="gotasks" style="flex:1">✅ Mes tâches</button></div><div class="inrow"><span style="flex:1">Jour de pesée</span><select id="wd" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${names.map((n,i)=>`<option value="${i}" ${i===weighDay()?'selected':''}>${n}</option>`).join('')}</select></div>
+ html+=`<div class="card"><h3 class="f">Réglages</h3><div class="inrow"><button class="btn alt" data-act="profile" style="width:100%">👤 Mon profil${S.meta.name?' · '+esc(S.meta.name):''}</button></div><div class="inrow"><button class="btn alt" data-act="gorems" style="flex:1">🔔 Mes rappels</button><button class="btn alt" data-act="gotasks" style="flex:1">✅ Mes tâches</button></div><div class="inrow"><span style="flex:1">Jour de pesée</span><select id="wd" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${names.map((n,i)=>`<option value="${i}" ${i===weighDay()?'selected':''}>${n}</option>`).join('')}</select></div>
  <div class="inrow"><span style="flex:1">Durée habituelle des règles</span><select id="pl" style="border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:9px">${[3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===(S.meta.periodLen||5)?'selected':''}>${n} jours</option>`).join('')}</select></div>
  <div class="small muted" style="margin-top:10px">Barème : 10 à 15 XP par case, 20 XP à 10 000 pas, 5 XP par repas SOPK friendly, 2 XP par verre d'eau (+20 à 2 L), 50 XP par séance (+20 à la salle), bonus « mieux que prévu » hors règles : +40 par séance de muscu au-delà de 3, +40 par séance douce, 30 XP par journée parfaite, 150 XP par défi hebdo. Malus : −30 XP pour une pesée hors du jour prévu, −15 XP pour le téléphone repris au lit, −10 XP par grignotage (+20 XP pour une journée sans).</div></div>`;
  return html;
@@ -554,7 +582,7 @@ function vVitrine(){
 let TE=null;
 function taskModal(){
  const x=TE,f=x.f||{t:'d'},dn=['D','L','M','M','J','V','S'];
- return `<h2 class="f">${x.isNew?'Nouvelle tâche':'Modifier la tâche'}</h2>
+ return `<h2 class="f">${x.isNew?'Nouvelle tâche':'Modifier la tâche'}</h2>${x.isBase?'<div class="small muted">Case de base : tes XP passés sont conservés, même si tu la supprimes.</div>':''}
  <div class="inrow"><input id="tl" placeholder="Nom de la tâche" value="${esc(x.label||'')}" maxlength="60" style="font-size:15px"></div>
  <div class="small muted" style="margin-top:10px">Icône</div><div class="icons">${ICONS.map(i=>`<button class="${i===x.ico?'on':''}" data-act="ticon" data-i="${i}">${i}</button>`).join('')}</div>
  <div class="small muted" style="margin-top:10px">Où ?</div><div class="seg"><button class="${x.bonus?'':'on'}" data-act="tkind" data-v="0">✅ Checklist</button><button class="${x.bonus?'on':''}" data-act="tkind" data-v="1">⭐ Bonus</button></div>
@@ -570,26 +598,28 @@ function grabTE(){const v=id=>document.getElementById(id);if(!TE)return;
  if(v('tl'))TE.label=v('tl').value;if(v('tn'))TE.f.n=Math.min(30,Math.max(2,Math.round(+v('tn').value||2)));if(v('tp'))TE.pts=+v('tp').value;
  if(v('trc'))TE.remT=v('trc').checked?(v('trt').value||'20:00'):'';}
 function openTask(id,bonus){
- const x=id&&tasks().find(t=>t.id===id);
+ let x=id&&(baseItems().find(t=>t.id===id)||tasks().find(t=>t.id===id));
+ if(x&&!x.f){x=Object.assign({},x,{f:x.days?{t:'w',days:x.days.slice()}:x.every2?{t:'n',n:2}:{t:'d'}})}
  const r=x&&rems().find(r=>r.id==='t_'+x.id);
- TE=x?JSON.parse(JSON.stringify(x)):{id:'c'+Date.now(),ico:bonus?'⭐':'✅',label:'',pts:10,bonus:bonus?1:0,f:{t:'d'},isNew:1};
+ TE=x?Object.assign(JSON.parse(JSON.stringify(x)),{isBase:isBase(x.id)}):{id:'c'+Date.now(),ico:bonus?'⭐':'✅',label:'',pts:10,bonus:bonus?1:0,f:{t:'d'},isNew:1};
  TE.f=TE.f||{t:'d'};TE.remT=r&&r.on?r.t:'';openModal(taskModal());
 }
 function saveTask(){
  grabTE();const x=TE;if(!x.label.trim()){toast('Donne un nom à ta tâche');return}
  if(x.f.t==='w'&&!(x.f.days||[]).length){toast('Choisis au moins un jour');return}
  const t={id:x.id,ico:x.ico,label:x.label.trim().slice(0,60),pts:x.pts,bonus:x.bonus?1:0,f:x.f.t==='w'?{t:'w',days:x.f.days}:x.f.t==='n'?{t:'n',n:x.f.n||2}:{t:'d'}};
- editMeta(m=>{const L=(m.tasks||DEFAULT_TASKS.slice()).filter(y=>y.id!==t.id);const i=(m.tasks||DEFAULT_TASKS).findIndex(y=>y.id===t.id);if(i>=0)L.splice(i,0,t);else L.push(t);m.tasks=L;
+ editMeta(m=>{if(x.isBase){m.habitOv=m.habitOv||{};m.habitOv[t.id]={ico:t.ico,label:t.label,pts:t.pts,bonus:t.bonus,f:t.f}}
+  else{const L=(m.tasks||DEFAULT_TASKS.slice()).filter(y=>y.id!==t.id);const i=(m.tasks||DEFAULT_TASKS).findIndex(y=>y.id===t.id);if(i>=0)L.splice(i,0,t);else L.push(t);m.tasks=L}
   const R=(m.rems||DEFAULT_REMS.slice()).filter(r=>r.id!=='t_'+t.id);if(x.remT)R.push({id:'t_'+t.id,t:x.remT,items:[t.id],on:1});m.rems=R});
  closeModal();toast(x.isNew?'✅ Tâche ajoutée':'✅ Tâche modifiée');
 }
 function vTasks(){
  let html=back('Mes tâches');
  const row=x=>`<div class="rc"><span>${x.ico}</span><span class="lb">${esc(x.label)}<small style="display:block;color:var(--muted);font-weight:600">${x.bonus?'⭐ bonus · ':''}${freqTxt(x)} · +${x.pts} XP</small></span><button class="chip" data-act="edittask" data-id="${esc(x.id)}">✏️</button></div>`;
- const cs=tasks().filter(t=>!t.bonus),bs=bonusItems();
- html+=`<div class="card"><h3 class="f">✅ Mes tâches perso</h3>${cs.length?cs.map(row).join(''):'<div class="muted small">Aucune pour l\'instant.</div>'}<div class="inrow"><button class="btn" data-act="newtask" style="width:100%">＋ Nouvelle tâche</button></div></div>`;
+ const cs=checkItems(),bs=bonusItems(),hs=hiddenItems();
+ html+=`<div class="card"><h3 class="f">✅ Ma checklist</h3>${cs.length?cs.map(row).join(''):'<div class="muted small">Aucune case pour l\'instant.</div>'}<div class="inrow"><button class="btn" data-act="newtask" style="width:100%">＋ Nouvelle tâche</button></div></div>`;
  html+=`<div class="card"><h3 class="f">⭐ Mes bonus</h3>${bs.length?bs.map(row).join(''):'<div class="muted small">Aucun bonus pour l\'instant.</div>'}<div class="inrow"><button class="btn alt" data-act="newbonus" style="width:100%">＋ Nouveau bonus</button></div></div>`;
- html+=`<div class="card"><h3 class="f">Les cases de base</h3><div class="small muted">Celles-ci sont fixes : ${HABITS.map(x=>x.ico).join(' ')}</div></div>`;
+ if(hs.length)html+=`<div class="card"><h3 class="f">🗑️ Cases supprimées</h3>${hs.map(x=>`<div class="rc"><span>${x.ico}</span><span class="lb">${esc(x.label)}</span><button class="chip" data-act="restore" data-id="${esc(x.id)}">↺ Remettre</button></div>`).join('')}</div>`;
  return html;
 }
 function vRems(){
@@ -612,6 +642,30 @@ function vRems(){
 }
 const remOpen=new Set();
 function editRem(id,fn){editMeta(m=>{m.rems=(m.rems||DEFAULT_REMS).map(r=>{if(r.id!==id)return r;const c=JSON.parse(JSON.stringify(r));fn(c);return c})})}
+const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function isBirthday(k){const b=S.meta.bday;return !!b&&(k||today()).slice(5)===b}
+function openProfile(first){
+ const b=(S.meta.bday||'-').split('-'),bd=+b[1]||0,bm=+b[0]||0;
+ openModal(`<div style="text-align:center">${heartSVG(64)}</div><h2 class="f" style="text-align:center;margin-top:8px">${first?'Faisons connaissance 💗':'Mon profil'}</h2>
+ <p class="small muted" style="text-align:center">${first?'Pour que l\'appli te dise bonjour comme il faut.':''}</p>
+ <div class="small muted" style="margin-top:10px">Ton prénom</div><div class="inrow"><input id="pn" placeholder="Prénom" value="${esc(S.meta.name||'')}" maxlength="30" style="font-size:16px"></div>
+ <div class="small muted" style="margin-top:12px">Ton anniversaire 🎂</div><div class="inrow"><select id="pd" class="sel" style="flex:1">${['Jour'].concat([...Array(31)].map((_,i)=>i+1)).map((v,i)=>`<option value="${i}" ${i===bd?'selected':''}>${v}</option>`).join('')}</select><select id="pm" class="sel" style="flex:2">${['Mois'].concat(MONTHS).map((v,i)=>`<option value="${i}" ${i===bm?'selected':''}>${v}</option>`).join('')}</select></div>
+ <div class="inrow">${first?'':'<button class="btn alt" data-act="close" style="flex:1">Annuler</button>'}<button class="btn" data-act="psave" data-first="${first?1:''}" style="flex:2">${first?'C\'est parti !':'Enregistrer'}</button></div>`);
+}
+function heartSVG(sz){const g=["0110110","1111111","1111111","1111111","0111110","0011100","0001000"];let r='';
+ g.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==='1')r+=`<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${x===1&&y===1?'#ffd2e4':'#fff'}"/>`}));
+ return `<svg class="pxh" width="${sz}" height="${sz}" viewBox="-1.5 -1.5 10 10" style="border-radius:${sz*.24}px;background:linear-gradient(135deg,#f05a93,#6e3fb0)">${r}<path d="M7.6 0.1l.25.6.6.25-.6.25-.25.6-.25-.6-.6-.25.6-.25z" fill="#ffd56b"/></svg>`}
+function hello(){
+ const el=document.getElementById('hello');if(!el)return;
+ const n=S.meta.name,bd=isBirthday(),h=new Date().getHours();
+ if(!n){el.remove();return}
+ const E=e=>`<span style="color:#000;-webkit-text-fill-color:initial">${e}</span>`;const greet=bd?`Joyeux anniversaire<br>${esc(n)} ! ${E('🎂')}`:`${h>=18||h<4?'Bonsoir':'Bonjour'}<br>${esc(n)} ${E('💗')}`;
+ const sub=bd?'Aujourd\'hui, c\'est ta journée. Un cadeau t\'attend : +100 XP 🎁':(()=>{const st=streak();return st>1?`🔥 ${st} jours de suite, on continue ?`:'Une case à la fois, c\'est déjà beaucoup.'})();
+ el.querySelector('.hh').innerHTML=heartSVG(96);el.querySelector('h1').innerHTML=greet;el.querySelector('p').textContent=sub;
+ el.classList.add('go');if(bd){el.classList.add('bd');for(let i=0;i<14;i++){const b=document.createElement('i');b.className='balloon';b.textContent=['🎈','🎉','🎂','🎁','💗'][i%5];b.style.left=(4+Math.random()*88)+'vw';b.style.animationDelay=(Math.random()*1.4)+'s';el.appendChild(b)}setTimeout(()=>confetti(160),900)}
+ const close=()=>{el.classList.add('out');setTimeout(()=>el.remove(),600)};
+ el.addEventListener('click',close);setTimeout(close,bd?4200:2200);
+}
 let renderLater=false;
 function render(){
  const a=document.activeElement;if(a&&a.tagName==='INPUT'&&document.getElementById('view').contains(a)){renderLater=true;header();return}
@@ -633,7 +687,11 @@ document.getElementById('modal').addEventListener('click',e=>{const ma=e.target.
  if(ma==='tfreq'){grabTE();TE.f.t=e.target.dataset.v;if(TE.f.t==='w'&&!TE.f.days)TE.f.days=[];if(TE.f.t==='n'&&!TE.f.n)TE.f.n=2;openModal(taskModal())}
  if(ma==='tday'){grabTE();const i=+e.target.dataset.i;TE.f.days=(TE.f.days||[]).includes(i)?TE.f.days.filter(x=>x!==i):(TE.f.days||[]).concat([i]);openModal(taskModal())}
  if(ma==='tsave')saveTask();
- if(ma==='tdel'){const id=TE.id;closeModal();editMeta(m=>{m.tasks=(m.tasks||DEFAULT_TASKS).filter(t=>t.id!==id);m.rems=(m.rems||DEFAULT_REMS).filter(r=>r.id!=='t_'+id)});toast('🗑️ Tâche supprimée')}
+ if(ma==='tdel'){const id=TE.id,b=TE.isBase;closeModal();editMeta(m=>{if(b){m.habitOv=m.habitOv||{};m.habitOv[id]=Object.assign({},m.habitOv[id],{hidden:1})}else m.tasks=(m.tasks||DEFAULT_TASKS).map(t=>t.id===id?Object.assign({},t,{hidden:1}):t);m.rems=(m.rems||DEFAULT_REMS).filter(r=>r.id!=='t_'+id)});toast('🗑️ Tâche supprimée · récupérable dans « Gérer »')}
+ if(ma==='psave'){const n=document.getElementById('pn').value.trim().slice(0,30),dd=+document.getElementById('pd').value,mm=+document.getElementById('pm').value;
+  if(!n){toast('Ton prénom ?');return}if((dd&&!mm)||(!dd&&mm)){toast('Choisis le jour et le mois');return}
+  const first=e.target.dataset.first;closeModal();editMeta(m=>{m.name=n;if(dd&&mm)m.bday=String(mm).padStart(2,'0')+'-'+String(dd).padStart(2,'0');else delete m.bday});
+  toast('💗 Enchantée '+n+' !');if(first&&!S.meta.onboarded)setTimeout(onboarding,500)}
  if(ma==='onbnotif')askNotifs();
  if(ma==='onbhc')askHealth();
  if(ma==='onbimport'){closeModal();act('import')}
@@ -673,6 +731,8 @@ function act(a,ds){ds=ds||{};
  if(a==='newtask')openTask(null,0);
  if(a==='newbonus')openTask(null,1);
  if(a==='edittask')openTask(ds.id);
+ if(a==='restore'){const id=ds.id;editMeta(m=>{if(isBase(id)){if(m.habitOv&&m.habitOv[id])delete m.habitOv[id].hidden}else m.tasks=(m.tasks||[]).map(t=>t.id===id?(({hidden,...r})=>r)(t):t)});toast('↺ Case remise')}
+ if(a==='profile')openProfile();
  if(a==='remtog'){remOpen.has(ds.id)?remOpen.delete(ds.id):remOpen.add(ds.id);render()}
  if(a==='remon')editRem(ds.id,r=>{r.on=r.on?0:1});
  if(a==='remitem')editRem(ds.id,r=>{r.items=r.items||[];r.items=r.items.includes(ds.x)?r.items.filter(i=>i!==ds.x):r.items.concat([ds.x])});
@@ -819,7 +879,8 @@ function vRecap(){
 (async()=>{
  const empty=!Object.keys(S.days).length&&!Object.keys(S.meta).length;
  if(empty&&P.Preferences){try{const r=await P.Preferences.get({key:'lifegame'});if(r&&r.value){const o=JSON.parse(r.value);S.days=o.days||{};S.meta=o.meta||{};saveLocal();render()}}catch(e){}}
- if(!NATIVE)return;
+ hello();
+ if(!NATIVE){if(!S.meta.name)openProfile(true);return}
  const L=P.LocalNotifications;
  if(L){try{await L.createChannel({id:'rappels',name:'Rappels',description:'Rappels de Life game',importance:4,visibility:1,vibration:true})}catch(e){}
   L.addListener('localNotificationActionPerformed',a=>{const x=(a.notification&&a.notification.extra)||{};if(x.recap){tab='recap';weekRef=monday(today())}else{tab='today';cur=today()}render()});}
@@ -827,12 +888,13 @@ function vRecap(){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(cur<today()&&cur===lastToday)cur=today();syncSteps();scheduleAll();render()}else syncSteps()});
  setInterval(()=>{if(document.visibilityState==='visible')syncSteps()},600000);
  checkBadges();
- if(!S.meta.onboarded)openModal(`<h2 class="f">Bienvenue dans Life game 💗</h2><p class="small muted">3 petites choses pour bien démarrer :</p>
+ if(!S.meta.name)openProfile(true);else if(!S.meta.onboarded)onboarding();
+})();
+function onboarding(){openModal(`<h2 class="f">Bienvenue dans Life game 💗</h2><p class="small muted">3 petites choses pour bien démarrer :</p>
   <div class="inrow"><button class="btn alt" data-act="onbnotif" style="width:100%">🔔 Activer mes rappels</button></div>
   <div class="inrow"><button class="btn alt" data-act="onbhc" style="width:100%">👟 Récupérer mes pas automatiquement</button></div>
   <div class="inrow"><button class="btn alt" data-act="onbimport" style="width:100%">📥 Importer mes données de l'ancienne version</button></div>
-  <div class="inrow"><button class="btn" data-act="onbdone" style="width:100%">C'est parti !</button></div>`);
-})();
+  <div class="inrow"><button class="btn" data-act="onbdone" style="width:100%">C'est parti !</button></div>`)}
 
 </script>
 </body>
