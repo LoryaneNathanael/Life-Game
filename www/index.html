@@ -188,7 +188,9 @@ const HABITS=[
  {id:'tel',ico:'📵',label:'Téléphone posé une fois au lit',sub:'à cocher le soir ou le lendemain matin',pts:15},
  {id:'nosnack',ico:'🚫',label:'Zéro grignotage aujourd\'hui',sub:'à cocher le soir',pts:20},
 ];
-const MEALS=[['m1','Petit-déj'],['m2','Déjeuner'],['m3','Dîner']];
+const MEALS=[['m1','Petit-déj'],['m2','Déjeuner'],['m4','Goûter'],['m3','Dîner']];
+const SNACK_FROM='2026-12-10';
+function meals(k){return k<SNACK_FROM?MEALS.filter(m=>m[0]!=='m4'):MEALS}
 const PENALTIES=[
  {id:'pesee',ico:'🙈',label:'Je me suis pesée hors du jour prévu',pts:30},
  {id:'tel',ico:'📱',label:'J\'ai repris mon téléphone une fois au lit',pts:15},
@@ -249,7 +251,7 @@ function dayStats(k){
  for(const x of HABITS){if(!applicable(x,k))continue;total++;
   if(h[x.id]){done++;pts+=x.pts}else if(x.every2&&brosseRest(k))done++;}
  total++;if((d.steps||0)>=10000){done++;pts+=20}
- const m=d.meals||{};for(const [id] of MEALS){total++;if(m[id]==='ok'){done++;pts+=5}}
+ const m=d.meals||{};for(const [id] of meals(k)){total++;if(m[id]==='ok'){done++;pts+=5}}
  const wa=d.water||0;total++;pts+=Math.min(wa,8)*2;if(wa>=8){done++;pts+=20}
  const perfect=done===total;if(perfect)pts+=30;
  const pen=d.pen||{};for(const p of PENALTIES)pts-=(pen[p.id]||0)*p.pts;
@@ -261,7 +263,7 @@ function dayStats(k){
 function weekStats(mon){
  const ks=[...Array(7)].map((_,i)=>add(mon,i));let sess=[],steps=0,ok=0,logged=0,weighed=false,extra=false;
  for(const k of ks){const d=day(k);sess=sess.concat(d.sessions||[]);if((d.steps||0)>=10000)steps++;
-  const m=d.meals||{};for(const [id] of MEALS){if(m[id]==='ok'){ok++;logged++}else if(m[id]==='ko')logged++;}if(d.w)weighed=true;if((d.pen||{}).pesee)extra=true;}
+  const m=d.meals||{};for(const [id] of meals(k)){if(m[id]==='ok'){ok++;logged++}else if(m[id]==='ko')logged++;}if(d.w)weighed=true;if((d.pen||{}).pesee)extra=true;}
  const douce=sess.filter(s=>s.s==='D').length;sess=sess.filter(s=>s.s!=='D');
  const gym=sess.some(s=>s.p==='salle');
  const c={sport:sess.length>=3&&gym,pas:steps===7,repas:logged>=14&&ok/logged>=.8,pesee:weighed&&!extra};
@@ -355,7 +357,7 @@ function vToday(){
  <div class="small muted" style="margin-top:6px">1 goutte = 1 verre de 250 mL · +2 XP par verre, +20 à 2 L</div></div>`;
  const m=d.meals||{};
  html+=`<div class="card"><div class="sec"><h3 class="f">🍽️ Repas</h3><span class="pts">+5 par 🥗</span></div>`;
- for(const [id,l] of MEALS){const v=m[id];html+=`<div class="mrow"><b>${l}</b><button class="mb ${v==='ok'?'ok':''}" data-act="meal" data-id="${id}" data-v="ok">🥗 SOPK</button><button class="mb ${v==='ko'?'ko':''}" data-act="meal" data-id="${id}" data-v="ko">🍕 Écart</button></div>`}
+ for(const [id,l] of meals(k)){const v=m[id];html+=`<div class="mrow"><b>${l}</b><button class="mb ${v==='ok'?'ok':''}" data-act="meal" data-id="${id}" data-v="ok">🥗 SOPK</button><button class="mb ${v==='ko'?'ko':''}" data-act="meal" data-id="${id}" data-v="ko">🍕 Écart</button></div>`}
  html+=`<button class="btn alt" data-act="allok" style="width:100%;margin-top:10px">🥗 Tous mes repas du jour étaient SOPK friendly</button></div>`;
  html+=`<div class="card"><div class="sec"><h3 class="f">🏋️‍♀️ Sport</h3><span class="pts">+50 · salle +20</span></div>`;
  for(const [i,x] of (d.sessions||[]).entries())html+=`<div class="sess">${SESS[x.s].ico} ${SESS[x.s].name}${x.s==='D'?'':' · '+(x.p==='salle'?'🏢 Salle':'🏠 Maison')}<button data-act="unsess" data-i="${i}" aria-label="Retirer">✕</button></div>`;
@@ -462,7 +464,7 @@ function act(a,ds){ds=ds||{};
  if(a==='hab')edit(cur,d=>{d.h=d.h||{};d.h[ds.id]=!d.h[ds.id];if(!d.h[ds.id])delete d.h[ds.id]});
  if(a==='steps'){const n=Math.max(0,Math.round(+v('steps').value||0));v('steps').blur();edit(cur,d=>{d.steps=n})}
  if(a==='meal')edit(cur,d=>{d.meals=d.meals||{};if(d.meals[ds.id]===ds.v)delete d.meals[ds.id];else d.meals[ds.id]=ds.v});
- if(a==='allok')edit(cur,d=>{d.meals={m1:'ok',m2:'ok',m3:'ok'}});
+ if(a==='allok')edit(cur,d=>{d.meals={};for(const [id] of meals(cur))d.meals[id]='ok'});
  if(a==='water')edit(cur,d=>{const i=+ds.i;d.water=(d.water||0)===i+1?i:i+1});
  if(a==='pen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=(d.pen[ds.id]||0)+1;if(ds.id==='tel'&&d.h)delete d.h.tel;if(ds.id==='grignote'&&d.h)delete d.h.nosnack});
  if(a==='unpen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=Math.max(0,(d.pen[ds.id]||0)-1);if(!d.pen[ds.id])delete d.pen[ds.id]});
