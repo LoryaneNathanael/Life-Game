@@ -234,6 +234,23 @@ const PENALTIES=[
  {id:'grignote',ico:'🍪',label:'J\'ai grignoté',sub:'appuie à chaque fois',pts:10},
  {id:'crise',ico:'🌧️',label:'Craquage total',pts:0,soft:1},
 ];
+const PEN_ICONS=['🙈','📱','🍪','🌧️','🍫','🍟','🍷','🚬','☕','🥤','🛒','📺','🎮','😴','⏰','💸','🗯️','😤','🥱','🍕'];
+const CRISIS_RE=/craqu|boulim|crise|hyperphag|binge|compuls|fring/i;
+function pensAll(){const ov=S.meta.penOv||{};return PENALTIES.map(p=>{const o=ov[p.id];if(!o)return p;const x=Object.assign({},p,o);if(p.soft){x.soft=1;x.pts=0}return x}).concat(S.meta.penCustom||[]).map(p=>(p.soft||CRISIS_RE.test(p.label))?Object.assign({},p,{soft:1,pts:0}):p)}
+const pens=()=>pensAll().filter(p=>!p.hidden);
+const isBasePen=id=>PENALTIES.some(p=>p.id===id);
+let PE=null;
+function penModal(){const x=PE,lock=x.lockSoft;
+ return `<h2 class="f">${x.isNew?'Nouveau « oups »':'Modifier'}</h2>
+ <div class="inrow"><input id="pl" placeholder="Ex. : J'ai pris un 2e café" value="${esc(x.label||'')}" maxlength="60" style="font-size:15px"></div>
+ <div class="small muted" style="margin-top:10px">Icône</div><div class="icons">${PEN_ICONS.concat(ICONS).map(i=>`<button class="${i===x.ico?'on':''}" data-act="picon" data-i="${i}">${i}</button>`).join('')}</div>
+ <div class="small muted" style="margin-top:10px">Effet</div>
+ ${lock?`<div class="note">💗 Celle-ci reste <b>sans perte d'XP</b> : un craquage se note, il ne se punit pas.</div>`:`<div class="seg"><button class="${x.soft?'':'on'}" data-act="psoft" data-v="0">− XP</button><button class="${x.soft?'on':''}" data-act="psoft" data-v="1">Juste noter</button></div>
+ ${x.soft?'':`<div class="chips" style="margin-top:8px">${[5,10,15,20,30].map(n=>`<button class="chip ${x.pts===n?'on':''}" data-act="ppts" data-v="${n}">−${n}</button>`).join('')}</div>`}`}
+ <div class="inrow">${x.isNew?'':'<button class="btn alt" data-act="pdel" style="flex:1">🗑️ Supprimer</button>'}<button class="btn" data-act="psv" style="flex:2">Enregistrer</button></div>`}
+function openPen(id){const x=id&&pensAll().find(p=>p.id===id);
+ PE=x?Object.assign({},x,{lockSoft:x.id==='crise'||CRISIS_RE.test(x.label)}):{isNew:1,id:'p'+Date.now().toString(36),ico:'🙈',label:'',pts:10,soft:0};openModal(penModal())}
+function grabPE(){const v=document.getElementById('pl');if(v&&PE){PE.label=v.value;if(CRISIS_RE.test(PE.label))PE.lockSoft=1}}
 const ICONS=['🧘','⏰','📖','📚','✍️','🧠','🎨','🎵','🧴','💆‍♀️','🛁','💅','🛏️','💤','🧹','🧺','🪴','🍎','🥦','🍵','🥤','☀️','🌳','🚶‍♀️','🚴‍♀️','🏊‍♀️','🤸‍♀️','💊','📞','💌','🐶','👶','💰','📵','🌸','⭐'];
 const DEFAULT_TASKS=[
  {id:'b_medit',ico:'🧘',label:'Méditation',pts:10,bonus:1,f:{t:'d'}},
@@ -324,7 +341,7 @@ function dayStats(k){
  const m=d.meals||{};for(const [id] of meals(k)){total++;if(m[id]==='ok'){done++;pts+=5}}
  const wa=d.water||0;total++;pts+=Math.min(wa,8)*2;if(wa>=8){done++;pts+=20}
  const perfect=done===total;if(perfect)pts+=30;
- const pen=d.pen||{};for(const p of PENALTIES)pts-=(pen[p.id]||0)*p.pts;
+ const pen=d.pen||{};for(const p of pensAll())pts-=(pen[p.id]||0)*p.pts;
  for(const s of d.sessions||[])pts+=s.s==='D'?15:50+(s.p==='salle'?20:0);
  if(d.w)pts+=20;
  if(S.meta.bday&&k.slice(5)===S.meta.bday&&S.days[k])pts+=100;
@@ -446,8 +463,8 @@ function vToday(){
  else{let n=k;while(dow(n)!==wd)n=add(n,1);html+=`<div class="muted">🔒 Prochaine pesée : <b>${esc(fmt(n,{weekday:'long',day:'numeric',month:'long'}))}</b>. D'ici là, la balance reste au placard.</div>`;}
  html+=`</div>`;
  const pen=d.pen||{};
- html+=`<div class="card"><div class="sec"><h3 class="f">😬 Oups</h3><span class="muted small">on note, on avance</span></div>`;
- for(const p of PENALTIES){const n=pen[p.id]||0;html+=`<div class="mrow"><span class="lb">${p.ico} ${p.label}${n?`<small>${n} fois${p.soft?' · noté, sans perte d\'XP':' · −'+n*p.pts+' XP'}</small>`:p.soft?'<small style="color:var(--muted)">noté sans te juger, ta série continue</small>':''}</span><button class="mb ${n?'ko':''}" data-act="pen" data-id="${p.id}">${p.soft?'Noter':'−'+p.pts}</button>${n?`<button class="x" data-act="unpen" data-id="${p.id}" aria-label="Annuler">↺</button>`:''}</div>`}
+ html+=`<div class="card"><div class="sec"><h3 class="f">😬 Oups</h3><button class="chip" data-act="gopens">✏️ Gérer</button></div>`;
+ for(const p of pens()){const n=pen[p.id]||0;html+=`<div class="mrow"><span class="lb">${p.ico} ${p.label}${n?`<small>${n} fois${p.soft?' · noté, sans perte d\'XP':' · −'+n*p.pts+' XP'}</small>`:p.soft?'<small style="color:var(--muted)">noté sans te juger, ta série continue</small>':''}</span><button class="mb ${n?'ko':''}" data-act="pen" data-id="${p.id}">${p.soft?'Noter':'−'+p.pts}</button>${n?`<button class="x" data-act="unpen" data-id="${p.id}" aria-label="Annuler">↺</button>`:''}</div>`}
  html+=`<div class="small muted" style="margin-top:6px">Une pesée hors du jour fait aussi échouer le défi pesée de la semaine.</div></div>`;
  return html;
 }
@@ -613,6 +630,13 @@ function saveTask(){
   const R=(m.rems||DEFAULT_REMS.slice()).filter(r=>r.id!=='t_'+t.id);if(x.remT)R.push({id:'t_'+t.id,t:x.remT,items:[t.id],on:1});m.rems=R});
  closeModal();toast(x.isNew?'✅ Tâche ajoutée':'✅ Tâche modifiée');
 }
+function vPens(){
+ let html=back('Mes « oups »');
+ const row=p=>`<div class="rc"><span>${p.ico}</span><span class="lb">${esc(p.label)}<small style="display:block;color:var(--muted);font-weight:600">${p.soft?'💗 juste noté, sans perte d\'XP':'−'+p.pts+' XP'}</small></span><button class="chip" data-act="editpen" data-id="${esc(p.id)}">✏️</button></div>`;
+ const L=pens(),H=pensAll().filter(p=>p.hidden);
+ html+=`<div class="card"><h3 class="f">😬 Oups</h3>${L.length?L.map(row).join(''):'<div class="muted small">Plus aucun « oups ».</div>'}<div class="inrow"><button class="btn" data-act="newpen" style="width:100%">＋ Nouveau « oups »</button></div><div class="small muted" style="margin-top:8px">Les craquages restent toujours sans perte d'XP : ils se notent, ils ne se punissent pas.</div></div>`;
+ if(H.length)html+=`<div class="card"><h3 class="f">🗑️ Supprimés</h3>${H.map(p=>`<div class="rc"><span>${p.ico}</span><span class="lb">${esc(p.label)}</span><button class="chip" data-act="restpen" data-id="${esc(p.id)}">↺ Remettre</button></div>`).join('')}</div>`;
+ return html}
 function vTasks(){
  let html=back('Mes tâches');
  const row=x=>`<div class="rc"><span>${x.ico}</span><span class="lb">${esc(x.label)}<small style="display:block;color:var(--muted);font-weight:600">${x.bonus?'⭐ bonus · ':''}${freqTxt(x)} · +${x.pts} XP</small></span><button class="chip" data-act="edittask" data-id="${esc(x.id)}">✏️</button></div>`;
@@ -671,9 +695,9 @@ function render(){
  const a=document.activeElement;if(a&&a.tagName==='INPUT'&&document.getElementById('view').contains(a)){renderLater=true;header();return}
  renderLater=false;
  try{header();
- document.getElementById('view').innerHTML=tab==='today'?vToday():tab==='sport'?vSport():tab==='week'?vWeek():tab==='recap'?vRecap():tab==='vitrine'?vVitrine():tab==='tasks'?vTasks():tab==='rems'?vRems():vRewards();
+ document.getElementById('view').innerHTML=tab==='today'?vToday():tab==='sport'?vSport():tab==='week'?vWeek():tab==='recap'?vRecap():tab==='vitrine'?vVitrine():tab==='tasks'?vTasks():tab==='rems'?vRems():tab==='pens'?vPens():vRewards();
  }catch(e){document.getElementById('view').innerHTML='<div class="card">⚠️ Un bug d\'affichage : '+esc(e&&e.message||e)+'<br><span class="small muted">Envoie une capture à Claude. Tes données sont en sécurité.</span></div>'}
- const tt={recap:'week',vitrine:'week',tasks:'rewards',rems:'rewards'}[tab]||tab;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tt));
+ const tt={recap:'week',vitrine:'week',tasks:'rewards',rems:'rewards',pens:'today'}[tab]||tab;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tt));
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(renderLater)render()},50));
 
@@ -682,6 +706,11 @@ document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.cl
 document.getElementById('modal').addEventListener('click',e=>{const ma=e.target.dataset.act;
  if(ma==='copyex'){const t=document.getElementById('ex');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('📋 Copié')).catch(()=>{try{document.execCommand('copy');toast('📋 Copié')}catch(x){toast('Sélectionne et copie le texte')}})}
  if(ma==='doimport'){try{const o=JSON.parse(document.getElementById('im').value.trim());if(!o||typeof o.days!=='object')throw 0;S.days=o.days||{};S.meta=o.meta||{};S.meta.onboarded=1;saveLocal();backupNative();closeModal();render();scheduleAll();confetti(60);toast('✅ Données importées')}catch(x){toast('⚠️ Texte non reconnu')}}
+ if(ma==='picon'){grabPE();PE.ico=e.target.dataset.i;openModal(penModal())}
+ if(ma==='psoft'){grabPE();PE.soft=+e.target.dataset.v;openModal(penModal())}
+ if(ma==='ppts'){grabPE();PE.pts=+e.target.dataset.v;openModal(penModal())}
+ if(ma==='psv'){grabPE();const t=PE;if(!t.label.trim()){toast('Donne-lui un nom');return}const soft=t.lockSoft||t.soft?1:0,o={ico:t.ico,label:t.label.trim().slice(0,60),pts:soft?0:t.pts,soft};closeModal();editMeta(m=>{if(isBasePen(t.id)){m.penOv=m.penOv||{};m.penOv[t.id]=o}else{const L=(m.penCustom||[]).filter(y=>y.id!==t.id);const i=(m.penCustom||[]).findIndex(y=>y.id===t.id);o.id=t.id;if(i>=0)L.splice(i,0,o);else L.push(o);m.penCustom=L}});toast(soft?'💗 Enregistré · sans perte d\'XP':'✓ Enregistré')}
+ if(ma==='pdel'){const id=PE.id;closeModal();editMeta(m=>{if(isBasePen(id)){m.penOv=m.penOv||{};m.penOv[id]=Object.assign({},m.penOv[id],{hidden:1})}else m.penCustom=(m.penCustom||[]).map(p=>p.id===id?Object.assign({},p,{hidden:1}):p)});toast('🗑️ Supprimé · récupérable dans « Gérer »')}
  if(ma==='ticon'){grabTE();TE.ico=e.target.dataset.i;openModal(taskModal())}
  if(ma==='tkind'){grabTE();TE.bonus=+e.target.dataset.v;openModal(taskModal())}
  if(ma==='tfreq'){grabTE();TE.f.t=e.target.dataset.v;if(TE.f.t==='w'&&!TE.f.days)TE.f.days=[];if(TE.f.t==='n'&&!TE.f.n)TE.f.n=2;openModal(taskModal())}
@@ -706,13 +735,13 @@ function act(a,ds){ds=ds||{};
  if(a==='prev'){cur=add(cur,-1);render()}
  if(a==='next'&&cur<today()){cur=add(cur,1);render()}
  if(a==='hard')edit(cur,d=>{d.hard=!d.hard});
- if(a==='hab'&&ds.id==='nosnack'&&((day(cur).pen||{}).grignote||(day(cur).pen||{}).crise)){toast('🍪 Grignotage noté aujourd\'hui : case bloquée');return}
+ if(a==='hab'&&ds.id==='nosnack'&&(Object.keys(day(cur).pen||{}).some(id=>id==='grignote'||(pensAll().find(p=>p.id===id)||{}).soft))){toast('🍪 Grignotage noté aujourd\'hui : case bloquée');return}
  if(a==='hab')edit(cur,d=>{d.h=d.h||{};d.h[ds.id]=!d.h[ds.id];if(!d.h[ds.id])delete d.h[ds.id]});
  if(a==='steps'){const n=Math.max(0,Math.round(+v('steps').value||0));v('steps').blur();edit(cur,d=>{d.steps=n})}
  if(a==='meal')edit(cur,d=>{d.meals=d.meals||{};if(d.meals[ds.id]===ds.v)delete d.meals[ds.id];else d.meals[ds.id]=ds.v});
  if(a==='allok')edit(cur,d=>{d.meals={};for(const [id] of meals(cur))d.meals[id]='ok'});
  if(a==='water')edit(cur,d=>{const i=+ds.i;d.water=(d.water||0)===i+1?i:i+1});
- if(a==='pen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=(d.pen[ds.id]||0)+1;if(ds.id==='tel'&&d.h)delete d.h.tel;if((ds.id==='grignote'||ds.id==='crise')&&d.h)delete d.h.nosnack});if(a==='pen'&&ds.id==='crise')setTimeout(()=>toast('Noté 💗 Ce n\'est pas un échec, la journée continue.'),1900);
+ if(a==='pen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=(d.pen[ds.id]||0)+1;if(ds.id==='tel'&&d.h)delete d.h.tel;if((ds.id==='grignote'||ds.id==='crise'||(pensAll().find(p=>p.id===ds.id)||{}).soft)&&d.h)delete d.h.nosnack});if(a==='pen'&&(pensAll().find(p=>p.id===ds.id)||{}).soft)setTimeout(()=>toast('Noté 💗 Ce n\'est pas un échec, la journée continue.'),1900);
  if(a==='unpen')edit(cur,d=>{d.pen=d.pen||{};d.pen[ds.id]=Math.max(0,(d.pen[ds.id]||0)-1);if(!d.pen[ds.id])delete d.pen[ds.id]});
  if(a==='w'){const n=Math.round((+String(v('w').value).replace(',','.')||0)*10)/10;v('w').blur();if(n>20&&n<400)edit(cur,d=>{d.w=n});else if(!n)edit(cur,d=>{delete d.w})}
  if(a==='unsess')edit(cur,d=>{d.sessions=(d.sessions||[]).filter((_,i)=>i!==+ds.i)});
@@ -730,6 +759,10 @@ function act(a,ds){ds=ds||{};
  if(a==='back'){tab=prevTab&&prevTab!==tab?prevTab:'today';prevTab=null;window.scrollTo(0,0);render()}
  if(a==='newtask')openTask(null,0);
  if(a==='newbonus')openTask(null,1);
+ if(a==='gopens'){prevTab=tab;tab='pens';window.scrollTo(0,0);render()}
+ if(a==='editpen')openPen(ds.id);
+ if(a==='newpen')openPen(null);
+ if(a==='restpen'){const id=ds.id;editMeta(m=>{if(isBasePen(id)){if(m.penOv&&m.penOv[id])delete m.penOv[id].hidden}else m.penCustom=(m.penCustom||[]).map(p=>p.id===id?(({hidden,...r})=>r)(p):p)});toast('↺ Remis')}
  if(a==='edittask')openTask(ds.id);
  if(a==='restore'){const id=ds.id;editMeta(m=>{if(isBase(id)){if(m.habitOv&&m.habitOv[id])delete m.habitOv[id].hidden}else m.tasks=(m.tasks||[]).map(t=>t.id===id?(({hidden,...r})=>r)(t):t)});toast('↺ Case remise')}
  if(a==='profile')openProfile();
@@ -859,7 +892,7 @@ function vRecap(){
  for(const r of rows)if(r.r>=.85)good.push(`${r.ico} ${r.label} : ${r.d}/${r.a}`);
  for(const r of rows.filter(r=>r.r<.5).sort((a,b)=>a.r-b.r).slice(0,3))bad.push(`${r.ico} ${r.label} : ${r.d}/${r.a}`);
  const bonN=ks.reduce((a,k)=>a+dayStats(k).bon,0);if(bonN)good.push(`⭐ ${bonN} tâche(s) bonus faite(s)`);
- for(const p of PENALTIES)if(pen[p.id]&&!p.soft)bad.push(`${p.ico} ${p.label} : ${pen[p.id]} fois (−${pen[p.id]*p.pts} XP)`);
+ for(const p of pensAll())if(pen[p.id]&&!p.soft)bad.push(`${p.ico} ${p.label} : ${pen[p.id]} fois (−${pen[p.id]*p.pts} XP)`);
  if(w.c.pesee)good.push('⚖️ Une seule pesée, le bon jour');
  if(w.over)good.push(`✨ Bonus « mieux que prévu » : +${w.over} XP`);
  const isCur=mon===monday(t);
