@@ -106,7 +106,12 @@ button,input,select{font:inherit;color:inherit}
 .badge span{display:block;font-size:28px}
 .badge b{display:block;font-size:12.5px;line-height:1.2;margin-top:3px}
 .badge small{display:block;font-size:11px;color:var(--muted);line-height:1.25;margin-top:2px}
-.badge.on{opacity:1;border:1.5px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.badge.t1,.badge.t2,.badge.t3{opacity:1;border-style:solid}
+.badge.t1{border-color:#d9a67c;background:#fdf3ec}.badge.t2{border-color:#b9bfcb;background:#f4f5f8}.badge.t3{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,#fff)}
+.badge .tier{display:block;font-style:normal;font-size:11px;margin-top:3px;letter-spacing:1px}.badge .tier em{font-style:normal;opacity:.22;filter:grayscale(1)}.badge .tier em.on{opacity:1;filter:none}
+.mbar{height:5px;border-radius:5px;background:var(--soft);margin:5px 4px 0;overflow:hidden}.mbar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--plum))}
+.vhero{display:flex;align-items:center;gap:14px}.vflame{font-size:40px;width:60px;height:60px;border-radius:18px;display:grid;place-items:center;background:var(--soft)}
+.vtro{margin-left:auto;text-align:center;background:var(--plumsoft);border-radius:14px;padding:8px 10px}.vtro b{display:block;font-size:17px}.vtro small{color:var(--muted);font-weight:700;font-size:11px}
 .icons{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin-top:4px}
 .icons button{aspect-ratio:1;border:1.5px solid transparent;background:var(--bg);border-radius:10px;font-size:19px;padding:0}
 .icons button.on{border-color:var(--pink);background:var(--soft)}
@@ -502,7 +507,7 @@ function vWeek(){
  html+=`<div class="card"><div class="sec"><h3 class="f">Défis de la semaine</h3>${w.legend?'<span class="pill">✨ Légendaire</span>':''}</div>`;
  for(const c of ch)html+=`<div class="chal ${c[2]?'won':''}"><div class="e">${c[2]?'🏆':c[0]}</div><div class="c"><div class="sec" style="margin:0"><b>${c[1]}</b><span class="pts">+${c[5]}</span></div><div class="bar"><i style="width:${c[3]*100}%"></i></div><div class="small muted">${c[4]}</div></div></div>`;
  html+=`<div class="note">Les 3 gros défis réussis la même semaine = <b>semaine légendaire</b>, +200 XP en plus.</div><div class="inrow"><button class="btn" data-act="gorecap" style="width:100%">📋 Voir le récap de cette semaine</button></div></div>`;
- html+=`<div class="card" data-act="govitrine" style="cursor:pointer"><div class="sec"><h3 class="f">Ma vitrine</h3><span class="pts">🏅 ${badgeState().filter(b=>b.on).length}/${BADGES.length} badges ›</span></div><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div></div>`;
+ html+=`<div class="card" data-act="govitrine" style="cursor:pointer"><div class="sec"><h3 class="f">Ma vitrine</h3><span class="pts">🏅 ${badgeState().reduce((a,b)=>a+(b.single?(b.tier?1:0):b.tier),0)} paliers ›</span></div><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div></div>`;
  const ws=Object.keys(S.days).filter(k=>S.days[k].w).sort().slice(-12).map(k=>[k,S.days[k].w]);
  html+=`<div class="card"><h3 class="f">⚖️ Évolution du poids</h3>`;
  if(ws.length<2)html+=`<div class="muted small">La courbe apparaît après 2 pesées.</div>`;
@@ -555,63 +560,81 @@ function weekSeries(pred){
  return {cur:run,best};
 }
 function allSeries(){
+ const soft=k=>{const p=day(k).pen||{};return Object.keys(p).some(id=>(pensAll().find(x=>x.id===id)||{}).soft)};
  const L=[
-  ['🔥','Journées validées',series(k=>dayStats(k).ok)],
-  ['👟','10 000 pas',series(k=>(day(k).steps||0)>=10000)],
-  ['💧','2 L d\'eau',series(k=>(day(k).water||0)>=8)],
-  ['🥗','Tous les repas SOPK',series(k=>{const m=day(k).meals||{};return meals(k).every(([id])=>m[id]==='ok')})],
+  {id:'day',ico:'🔥',label:'Journées validées',r:series(k=>dayStats(k).ok)},
+  {id:'pas',ico:'👟',label:'10 000 pas',r:series(k=>(day(k).steps||0)>=10000)},
+  {id:'eau',ico:'💧',label:'2 L d\'eau',r:series(k=>(day(k).water||0)>=8)},
+  {id:'repas',ico:'🥗',label:'Tous les repas SOPK',r:series(k=>{const m=day(k).meals||{};return meals(k).every(([id])=>m[id]==='ok')})},
  ];
- for(const x of allItems())L.push([x.ico,x.label,series(k=>!!(day(k).h||{})[x.id]||restDay(x,k),k=>applicable(x,k)),x.bonus]);
- L.push(['🏋️‍♀️','Défi sport (semaines)',weekSeries(w=>w.c.sport),0,1]);
- L.push(['✨','Semaines légendaires',weekSeries(w=>w.legend),0,1]);
+ for(const x of allItems())L.push({id:x.id,ico:x.ico,label:x.label,bonus:x.bonus,item:1,r:series(k=>!!(day(k).h||{})[x.id]||restDay(x,k),k=>applicable(x,k))});
+ L.push({id:'sport',ico:'🏋️‍♀️',label:'Défi sport',wk:1,r:weekSeries(w=>w.c.sport)});
  return L;
 }
+// badges à paliers : [id, icône, nom, unité, paliers, mesure, description]
 const BADGES=[
- ['b1','🌱','Premier jour','Valider une première journée',c=>c.okDays>=1],
- ['b2','🔥','Une semaine de feu','7 journées validées d\'affilée',c=>c.ser[0][2].best>=7],
- ['b3','☄️','Inarrêtable','30 journées validées d\'affilée',c=>c.ser[0][2].best>=30],
- ['b4','🌟','Journée parfaite','Tout cocher en une journée',c=>c.perfect>=1],
- ['b5','💫','Perfectionniste','10 journées parfaites',c=>c.perfect>=10],
- ['b6','👟','Semelles de vent','10 000 pas, 7 jours d\'affilée',c=>c.ser[1][2].best>=7],
- ['b7','🗺️','Exploratrice','1 000 000 de pas au total',c=>c.steps>=1e6],
- ['b8','💧','Bien hydratée','2 L d\'eau, 7 jours d\'affilée',c=>c.ser[2][2].best>=7],
- ['b9','🏋️‍♀️','Sportive','Réussir un défi sport de la semaine',c=>c.t.won.sport>=1],
- ['b10','💪','Machine','Défi sport, 4 semaines d\'affilée',c=>c.sport.best>=4],
- ['b11','🏢','Habituée de la salle','10 séances à la salle',c=>c.gym>=10],
- ['b12','🥗','Assiette SOPK','Réussir un défi repas de la semaine',c=>c.t.won.repas>=1],
- ['b13','✨','Légendaire','Vivre une semaine légendaire',c=>c.t.won.legend>=1],
- ['b14','📵','Nuits paisibles','Téléphone posé, 7 nuits d\'affilée',c=>c.it('tel')>=7],
- ['b15','🦷','Sourire éclatant','Dents, 30 jours d\'affilée',c=>c.it('dents')>=30],
- ['b16','⭐','Bonus addict','20 tâches bonus faites',c=>c.bon>=20],
- ['b17','🎁','Je me fais plaisir','Débloquer une récompense',c=>(S.meta.claimed||[]).length>=1],
- ['b18','👑','Reine','Atteindre le niveau 7',c=>c.t.lvl>=7],
+ ['reg','🔥','Régularité','jours d\'affilée',[3,7,30],c=>c.ser.day.best,'Journées validées d\'affilée'],
+ ['par','🌟','Journées parfaites','journées',[1,10,30],c=>c.perfect,'Tout cocher en une journée'],
+ ['fid','🎯','Fidèle','jours d\'affilée',[7,21,60],c=>c.bestItem.v,'Ta plus longue série sur une même case'],
+ ['bon','⭐','Petits plus','bonus faits',[10,50,150],c=>c.bon,'Bonus cochés au total'],
+ ['pas','👟','Marcheuse','pas au total',[1e5,5e5,1e6],c=>c.steps,'Pas cumulés'],
+ ['eau','💧','Bien hydratée','jours d\'affilée',[3,7,21],c=>c.ser.eau.best,'2 L d\'eau d\'affilée'],
+ ['spo','🏋️‍♀️','Sportive','séances',[5,25,100],c=>c.sess,'Séances validées au total'],
+ ['sopk','🥗','Assiette SOPK','semaines',[1,4,12],c=>c.t.won.repas,'Défis repas de la semaine gagnés'],
+ ['rel','💗','Je me relève','fois',[1,5,15],c=>c.rebound,'Journée validée le lendemain d\'un craquage'],
+ ['leg','✨','Légendaire','semaines',[1,4,12],c=>c.t.won.legend,'Semaines légendaires'],
+ ['rew','🎁','Je me fais plaisir','récompenses',[1,5,15],c=>(S.meta.claimed||[]).length,'Récompenses débloquées'],
+ ['niv','👑','Ascension','niveau',[3,5,7],c=>c.t.lvl,'Niveau atteint'],
 ];
-function badgeState(){
- const ser=allSeries(),c={ser,t:totals(),okDays:0,perfect:0,steps:0,gym:0,bon:0,sport:ser.find(x=>x[1].startsWith('Défi sport'))[2],
-  it:id=>{const x=findItem(id);const r=x&&ser.find(s=>s[1]===x.label);return r?r[2].best:0}};
- for(const k in S.days){const s=dayStats(k),d=S.days[k];if(s.ok)c.okDays++;if(s.perfect)c.perfect++;c.steps+=d.steps||0;c.bon+=s.bon;c.gym+=(d.sessions||[]).filter(x=>x.p==='salle'&&x.s!=='D').length}
- return BADGES.map(b=>({id:b[0],ico:b[1],name:b[2],how:b[3],on:!!b[4](c)}));
+const TIERS=['🥉','🥈','🥇'];
+function badgeCtx(){
+ const L=allSeries(),ser={};for(const x of L)ser[x.id]=x.r;
+ const c={ser,t:totals(),perfect:0,steps:0,sess:0,bon:0,rebound:0,bday:0,bestItem:{v:0}};
+ for(const x of L)if(x.item&&!x.bonus&&x.r.best>c.bestItem.v)c.bestItem={v:x.r.best,x};
+ const soft=k=>{const p=(S.days[k]||{}).pen||{};return Object.keys(p).some(id=>p[id]&&(pensAll().find(x=>x.id===id)||{}).soft)};
+ for(const k in S.days){const s=dayStats(k),d=S.days[k];if(s.perfect)c.perfect++;c.steps+=d.steps||0;c.bon+=s.bon;c.sess+=(d.sessions||[]).length;
+  if(s.ok&&soft(add(k,-1)))c.rebound++;if(S.meta.bday&&k.slice(5)===S.meta.bday&&s.done)c.bday=1}
+ return c;
 }
+function badgeState(){
+ const c=badgeCtx();
+ const L=BADGES.map(([id,ico,name,unit,th,f,how])=>{const v=f(c)||0;let tier=0;while(tier<3&&v>=th[tier])tier++;
+  return {id,ico,name,unit,th,v,tier,how,next:th[tier]}});
+ L.push({id:'bday',ico:'🎂',name:'Mon jour',how:'Cocher une case le jour de ton anniversaire',v:c.bday,tier:c.bday?3:0,single:1,th:[1,1,1]});
+ L.fid=c.bestItem.x;return L;
+}
+const fmtN=n=>n>=1e6?(n/1e6).toLocaleString('fr-FR',{maximumFractionDigits:1})+' M':n>=1e4?Math.round(n/1e3)+' k':String(n);
 function checkBadges(){
- try{const on=badgeState().filter(b=>b.on);const seen=S.meta.badges;
-  if(!seen){S.meta.badges=on.map(b=>b.id);saveLocal();backupNative();return}
-  const nw=on.filter(b=>!seen.includes(b.id));
-  if(nw.length){S.meta.badges=seen.concat(nw.map(b=>b.id));saveLocal();backupNative();setTimeout(()=>{confetti(120);toast('🏅 Nouveau badge : '+nw[0].ico+' '+nw[0].name)},2000)}
+ try{const st=badgeState(),on=[];for(const b of st)for(let t=1;t<=b.tier;t++)on.push(b.id+t);
+  const seen=S.meta.badges2;
+  if(!seen){S.meta.badges2=on;saveLocal();backupNative();return}
+  const nw=on.filter(x=>!seen.includes(x));
+  if(nw.length){S.meta.badges2=seen.concat(nw);saveLocal();backupNative();const b=st.find(x=>x.id===nw[nw.length-1].slice(0,-1)),t=+nw[nw.length-1].slice(-1);
+   setTimeout(()=>{confetti(120);toast('🏅 '+b.ico+' '+b.name+(b.single?'':' · palier '+TIERS[t-1]))},2000)}
  }catch(e){}
 }
 function go(t){if(tab!==t){navStack.push(tab);if(navStack.length>8)navStack.shift()}tab=t;window.scrollTo(0,0);render()}
 function back(label){return `<div class="datenav"><button data-act="back" aria-label="Retour">‹</button><h3 class="f">${label}</h3><span style="width:40px"></span></div>`}
+let showAllSer=false;
 function vVitrine(){
- const t=totals(),bs=badgeState(),ser=allSeries();
+ const t=totals(),bs=badgeState(),ser=allSeries(),main=ser[0].r;
+ const got=bs.reduce((a,b)=>a+(b.single?(b.tier?1:0):b.tier),0),max=bs.reduce((a,b)=>a+(b.single?1:3),0);
  let html=back('Ma vitrine');
- html+=`<div class="card"><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div><div class="small muted" style="margin-top:6px">Défis de la semaine gagnés</div></div>`;
- html+=`<div class="card"><h3 class="f">🔥 Mes séries</h3><div class="small muted">En cours · record. Une série en jours ne se casse pas tant que la journée d'aujourd'hui n'est pas finie.</div>`;
- for(const [ico,label,r,bonus,wk] of ser){if(!r.best&&!r.cur)continue;
-  html+=`<div class="rc"><span>${ico}</span><span class="lb">${esc(label)}${bonus?' <small style="display:inline;color:var(--gold)">bonus</small>':''}</span><span class="v ${r.cur&&r.cur>=r.best?'good':''}">🔥 ${r.cur} <small class="muted">· record ${r.best}${wk?' sem.':' j'}</small></span></div>`}
- if(!ser.some(x=>x[2].best))html+=`<div class="muted small" style="margin-top:6px">Tes séries apparaîtront dès les premiers jours cochés.</div>`;
- html+=`</div><div class="card"><div class="sec"><h3 class="f">🏅 Mes badges</h3><span class="pts">${bs.filter(b=>b.on).length}/${bs.length}</span></div><div class="badges">`;
- for(const b of bs)html+=`<div class="badge ${b.on?'on':''}"><span>${b.on?b.ico:'🔒'}</span><b>${b.name}</b><small>${b.how}</small></div>`;
- return html+`</div></div>`;
+ html+=`<div class="card vhero"><div class="vflame">🔥</div><div><div class="f" style="font-size:30px;font-weight:700;line-height:1">${main.cur} <span style="font-size:15px">jour${main.cur>1?'s':''}</span></div><div class="small muted">série en cours · record ${main.best} j</div></div><div class="vtro"><b>🏅 ${got}</b><small>/${max} paliers</small></div></div>`;
+ const rest=ser.slice(1).filter(x=>x.r.cur>=2||x.r.best>=3).sort((a,b)=>b.r.cur-a.r.cur||b.r.best-a.r.best);
+ const shown=showAllSer?rest:rest.slice(0,5);
+ html+=`<div class="card"><div class="sec"><h3 class="f">Mes séries</h3><span class="muted small">en cours · record</span></div>`;
+ for(const x of shown)html+=`<div class="rc"><span>${x.ico}</span><span class="lb">${esc(x.label)}</span><span class="v ${x.r.cur&&x.r.cur>=x.r.best?'good':''}">${x.r.cur?'🔥 '+x.r.cur:'·'} <small class="muted">· ${x.r.best}${x.wk?' sem.':' j'}</small></span></div>`;
+ if(!rest.length)html+=`<div class="muted small">Tes séries apparaîtront à partir de 2 jours d'affilée sur une même case.</div>`;
+ if(rest.length>5)html+=`<button class="chip" data-act="allser" style="width:100%;margin-top:8px">${showAllSer?'Voir moins':'Voir les '+rest.length+' séries'}</button>`;
+ html+=`</div><div class="card"><div class="sec"><h3 class="f">Mes badges</h3><span class="muted small">🥉 🥈 🥇</span></div><div class="badges">`;
+ for(const b of bs){const nx=b.tier<3?b.th[b.tier]:0,prev=b.tier?b.th[b.tier-1]:0,pc=b.tier>=3?1:Math.min(1,b.v/nx);
+  html+=`<div class="badge t${b.single&&b.tier?3:b.tier}"><span>${b.tier?b.ico:'🔒'}</span><b>${b.name}</b><i class="tier">${b.single?(b.tier?'🎉':''):TIERS.map((x,j)=>`<em class="${j<b.tier?'on':''}">${x}</em>`).join('')}</i>
+   ${b.single?`<small>${b.how}</small>`:b.tier>=3?`<small>Complet · ${fmtN(b.v)}</small>`:`<div class="mbar"><i style="width:${Math.round(pc*100)}%"></i></div><small>${fmtN(b.v)} / ${fmtN(nx)} ${b.unit}</small>`}
+   ${b.id==='fid'&&bs.fid&&b.v?`<small style="color:var(--plum)">${bs.fid.ico} ${esc(bs.fid.label)}</small>`:''}</div>`}
+ html+=`</div><div class="small muted" style="margin-top:8px">💗 « Je me relève » : un craquage n'efface rien. Valider la journée du lendemain, c'est ça qui compte.</div></div>`;
+ html+=`<div class="card"><h3 class="f">Défis gagnés</h3><div class="trophies"><div class="trophy">🏋️‍♀️ × ${t.won.sport}</div><div class="trophy">👟 × ${t.won.pas}</div><div class="trophy">🥗 × ${t.won.repas}</div><div class="trophy">✨ × ${t.won.legend}</div></div></div>`;
+ return html;
 }
 let TE=null;
 function taskModal(){
@@ -776,6 +799,7 @@ function act(a,ds){ds=ds||{};
  if(a==='back'){tab=navStack.pop()||'today';window.scrollTo(0,0);render()}
  if(a==='gosettings'){if(tab!=='settings')go('settings')}
  if(a==='gobonus')go('bonus');
+ if(a==='allser'){showAllSer=!showAllSer;render()}
  if(a==='gorews')go('rews');
  if(a==='newtask')openTask(null,0);
  if(a==='newbonus')openTask(null,1);
