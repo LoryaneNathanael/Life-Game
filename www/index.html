@@ -706,6 +706,7 @@ function stepsNative(k){
  if(HC.state==='ok'){const i=HC.info||{};
   let m=i.at?`📲 Health Connect · synchro à ${i.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} : ${(i.n||0).toLocaleString('fr-FR')} pas trouvés aujourd'hui.`:'📲 Health Connect connecté.';
   if(i.err)m+=`<br>⚠️ ${esc(i.err)}`;
+  if(i.at&&!i.err){const ss=Object.entries(i.src||{}).sort((a,b)=>b[1]-a[1]);m+=`<br><span style="font-size:11px">Détail : total HC ${i.agg==null?'?':i.agg.toLocaleString('fr-FR')}${ss.map(([n,v])=>' · '+esc(n.replace(/^com\.|^app\./,''))+' '+Math.round(v).toLocaleString('fr-FR')).join('')}</span>`}
   if(i.at&&!i.n&&!i.err)m+=`<br>0 pas ? Vérifie que l'appli qui compte tes pas (Samsung Health, Google Fit, Fitbit…) partage bien ses données avec Health Connect.`;
   return `<div class="small muted" style="margin-top:6px">${m}</div><div class="inrow"><button class="chip" data-act="syncnow" style="flex:1">🔄 Synchroniser maintenant</button><button class="chip" data-act="hcauth">⚙️</button></div>`;}
  if(HC.state==='unavailable')return `<div class="inrow"><button class="chip" data-act="hcauth" style="width:100%">📲 Installer Health Connect pour les pas automatiques</button></div>`;
@@ -730,10 +731,12 @@ async function askHealth(){
 let syncing=false;
 async function stepsOf(k,i){
  const q={dataType:'steps',startDate:midnightISO(k),endDate:i===0?new Date().toISOString():midnightISO(add(k,1))};
- let n=null,err=null;
- try{const r=await P.Health.queryAggregated(Object.assign({bucket:'day',aggregation:'sum'},q));n=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||(s.values&&s.values.sum)||0),0))}catch(e){err=e}
- if(!n){try{const r=await P.Health.readSamples(Object.assign({limit:10000},q));const m=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||0),0));if(m||n===null)n=m;err=null}catch(e){if(n===null)err=err||e}}
- if(n===null)throw err||new Error('aucune donnée');return n;
+ let agg=null,err=null,src={};
+ try{const r=await P.Health.queryAggregated(Object.assign({bucket:'hour',aggregation:'sum'},q));agg=Math.round((r.samples||[]).reduce((a,s)=>a+(s.value||(s.values&&s.values.sum)||0),0))}catch(e){err=e}
+ try{const r=await P.Health.readSamples(Object.assign({limit:20000},q));for(const s of r.samples||[]){const nm=s.sourceName||s.sourceId||'?';src[nm]=(src[nm]||0)+(s.value||0)}}catch(e){if(agg===null)err=err||e}
+ const best=Math.round(Math.max(0,...Object.values(src)));
+ if(agg===null&&!Object.keys(src).length)throw err||new Error('aucune donnée');
+ return {n:Math.max(agg||0,best),agg,src};
 }
 async function syncSteps(manual){
  if(!P.Health)return;
@@ -741,7 +744,7 @@ async function syncSteps(manual){
  if(syncing)return;syncing=true;
  let changed=false;const t=today();HC.info={at:new Date(),n:0,err:''};
  try{for(let i=0;i<8;i++){const k=add(t,-i);
-  try{const n=await stepsOf(k,i);if(i===0)HC.info.n=n;
+  try{const r=await stepsOf(k,i),n=r.n;if(i===0){HC.info.n=n;HC.info.agg=r.agg;HC.info.src=r.src}
    const d=day(k);if(n>(d.steps||0)){S.days[k]=Object.assign({},d,{steps:n});changed=true}
   }catch(e){if(i===0)HC.info.err='Lecture impossible : '+(e&&e.message||e)}
  }}finally{syncing=false}
